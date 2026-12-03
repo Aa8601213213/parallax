@@ -48,7 +48,7 @@ jobs:
         run: |
           cd contracts/soroban
           cargo build --target wasm32v1-none --release
-          for f in target/wasm32v1-none/release/parallax_registry.wasm target/wasm32v1-none/release/parallax_book.wasm; do
+          for f in target/wasm32v1-none/release/parallax_oracle.wasm target/wasm32v1-none/release/parallax_registry.wasm target/wasm32v1-none/release/parallax_router.wasm target/wasm32v1-none/release/parallax_book.wasm; do
             size=$(wc -c < "$f")
             echo "$f: $size bytes"
             if [ "$size" -gt 131072 ]; then

@@ -2,7 +2,9 @@
 extern crate std;
 
 use crate::{BookDataKey, ParallaxBook, ParallaxBookClient, SwapRouterTrait};
+use parallax_oracle::{ParallaxOracle, ParallaxOracleClient};
 use parallax_registry::{WrapperRegistry, WrapperRegistryClient};
+use parallax_router::{ParallaxRouter, ParallaxRouterClient};
 use parallax_types::{
     pow10_i128, FillArgs, Issuer, OracleAsset, OraclePriceData, OrderStatus, ParallaxError,
     Sep40OracleTrait, INSTANCE_TTL_THRESHOLD, MAX_BATCH_FILL, PERSISTENT_TTL_THRESHOLD,
@@ -13,6 +15,7 @@ use soroban_sdk::{
     contract, contractimpl,
     testutils::{Address as _, AuthorizedFunction, AuthorizedInvocation, Events, Ledger, storage::{Instance, Persistent}},
     token::{self, StellarAssetClient},
+    xdr::ToXdr,
     Address, Bytes, Env, IntoVal, Symbol, Vec,
 };
 
@@ -353,6 +356,92 @@ fn test_pause_and_expired_order_guards() {
         book.try_fill(&filler, &oid, &0u32, &router, &Bytes::new(&env)),
         Err(Ok(ParallaxError::OrderExpired))
     );
+}
+
+#[test]
+fn test_full_four_contract_channel_list_buy_fill_refuse_and_sell() {
+    let env = Env::default();
+    env.ledger().with_mut(|li| {
+        li.timestamp = 1_750_000_000;
+        li.sequence_number = 5000;
+    });
+    env.mock_all_auths();
+
+    let admin = Address::generate(&env);
+    let buyer = Address::generate(&env);
+    let filler = Address::generate(&env);
+
+    // 1. Deploy SACs: pUSDC & newly listed stock pMSFT
+    let usdc = env.register_stellar_asset_contract_v2(admin.clone()).address();
+    let msft = env.register_stellar_asset_contract_v2(admin.clone()).address();
+    let usdc_sac = StellarAssetClient::new(&env, &usdc);
+    let msft_sac = StellarAssetClient::new(&env, &msft);
+    let usdc_tok = token::Client::new(&env, &usdc);
+    let msft_tok = token::Client::new(&env, &msft);
+
+    // 2. Deploy all 4 production contracts with atomic __constructor
+    let oracle_id = env.register(ParallaxOracle, (&admin, 7u32));
+    let oracle = ParallaxOracleClient::new(&env, &oracle_id);
+
+    let reg_id = env.register(WrapperRegistry, (&admin, Some(oracle_id.clone()), 3600u64));
+    let reg = WrapperRegistryClient::new(&env, &reg_id);
+
+    let router_id = env.register(ParallaxRouter, (&admin, &usdc));
+    let router = ParallaxRouterClient::new(&env, &router_id);
+
+    let book_id = env.register(ParallaxBook, (&admin, &usdc, &reg_id));
+    let book = ParallaxBookClient::new(&env, &book_id);
+
+    // 3. List pMSFT on the platform: register wrapper + link SEP-40 oracle + set router rate + fund inventory
+    let ticker = Symbol::new(&env, "MSFT");
+    reg.add_wrapper(&ticker, &msft, &Issuer::BStocks, &false);
+    reg.set_router(&router_id, &true);
+
+    let msft_asset = OracleAsset::Stellar(msft.clone());
+    oracle.set_price(&msft_asset, &(10_000_000i128), &0u64); // 1.0x share multiplier
+    reg.set_oracle_asset(&msft, &msft_asset);
+
+    router.set_rate(&msft, &(400 * STROOP)); // $400.00 per pMSFT token
+    msft_sac.mint(&router_id, &(100 * STROOP));
+    usdc_sac.mint(&router_id, &(50_000 * STROOP));
+    usdc_sac.mint(&buyer, &(2_000 * STROOP));
+
+    // 4. BUY & SEND STOCKS OUT: Buyer spends 800 pUSDC for at least 2.0 real MSFT shares
+    let deadline = env.ledger().timestamp() + 3600;
+    let pay = 800 * STROOP;
+    usdc_tok.approve(&buyer, &book_id, &pay, &(env.ledger().sequence() + 1000));
+    let buy_id = book.place_buy(&buyer, &ticker, &pay, &(2 * WAD), &deadline, &1u32);
+
+    book.fill(&filler, &buy_id, &0u32, &router_id, &Bytes::new(&env));
+
+    // Buyer physically received 2.0 pMSFT tokens in their wallet; contract holds 0 residual!
+    assert_eq!(msft_tok.balance(&buyer), 2 * STROOP);
+    assert_eq!(usdc_tok.balance(&buyer), 1_200 * STROOP);
+    assert_eq!(msft_tok.balance(&book_id), 0);
+    assert_eq!(usdc_tok.balance(&book_id), 0);
+
+    // 5. SHARE FLOOR REFUSAL: Oracle drops multiplier to 0.8x -> 800 pUSDC buys 2 tokens = 1.6 shares < 2.0 floor
+    oracle.set_price(&msft_asset, &(8_000_000i128), &0u64);
+    usdc_tok.approve(&buyer, &book_id, &pay, &(env.ledger().sequence() + 1000));
+    let refused_id = book.place_buy(&buyer, &ticker, &pay, &(2 * WAD), &deadline, &1u32);
+    assert_eq!(
+        book.try_fill(&filler, &refused_id, &0u32, &router_id, &Bytes::new(&env)),
+        Err(Ok(ParallaxError::ShareFloorNotMet))
+    );
+    // Buyer balance untouched!
+    assert_eq!(usdc_tok.balance(&buyer), 1_200 * STROOP);
+
+    // 6. SELL & RETURN USDC: Restore 1.0x multiplier, buyer sells 1.0 MSFT share at >= $390/share -> receives $400 pUSDC
+    oracle.set_price(&msft_asset, &(10_000_000i128), &0u64);
+    msft_tok.approve(&buyer, &book_id, &(1 * STROOP), &(env.ledger().sequence() + 1000));
+    let sell_id = book.place_sell(&buyer, &ticker, &(1 * WAD), &(390 * STROOP), &deadline, &1u32);
+    let sell_route = msft.clone().to_xdr(&env);
+    book.fill(&filler, &sell_id, &0u32, &router_id, &sell_route);
+
+    assert_eq!(msft_tok.balance(&buyer), 1 * STROOP);
+    assert_eq!(usdc_tok.balance(&buyer), 1_600 * STROOP);
+    assert_eq!(msft_tok.balance(&book_id), 0);
+    assert_eq!(usdc_tok.balance(&book_id), 0);
 }
 
 proptest! {

@@ -1306,14 +1306,32 @@ dependencies = [
 name = "parallax-book"
 version = "0.2.0"
 dependencies = [
+ "parallax-oracle",
  "parallax-registry",
+ "parallax-router",
  "parallax-types",
  "proptest",
  "soroban-sdk",
 ]
 
 [[package]]
+name = "parallax-oracle"
+version = "0.2.0"
+dependencies = [
+ "parallax-types",
+ "soroban-sdk",
+]
+
+[[package]]
 name = "parallax-registry"
+version = "0.2.0"
+dependencies = [
+ "parallax-types",
+ "soroban-sdk",
+]
+
+[[package]]
+name = "parallax-router"
 version = "0.2.0"
 dependencies = [
  "parallax-types",

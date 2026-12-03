@@ -1,5 +1,5 @@
 /**
- * Parallax Stellar SDK Constants & Verified Live Testnet Deployments
+ * Parallax Stellar SDK Constants & Verified Live 4-Contract Testnet Deployments
  * See `.deployments/testnet.json` for WASM hashes & deployment verification.
  */
 
@@ -13,13 +13,19 @@ export const DEFAULT_HORIZON_TESTNET_URL = 'https://horizon-testnet.stellar.org'
 export const DEFAULT_PARALLAX_DOMAIN = 'web-mu-rosy-80.vercel.app';
 
 /** Verified Live ParallaxBook Contract on Stellar Testnet */
-export const PARALLAX_BOOK_TESTNET = 'CD2VJB7WPCYY43NLHHX2KYUQEACSBIVVMR7A4KCZDTP4AQBN23FCB4NY';
+export const PARALLAX_BOOK_TESTNET = 'CBQBFMUKKWW5P6Y37NKRM77PSGZGAGXQKUE2LWKVJ34MUFGYY2OPES4G';
 
 /** Verified Live WrapperRegistry Contract on Stellar Testnet */
-export const WRAPPER_REGISTRY_TESTNET = 'CAJGBRHYD2BPRPOK7RNV6KHCO74NJDPJ5LQ73U4YJLJ6PYBIUNVH5O5F';
+export const WRAPPER_REGISTRY_TESTNET = 'CCMRGJKG2OCHEK47CIWYDEMJIEXGFGZR3MSHCC3JFQSJ3AM55II5ZIZ4';
 
-/** Official Circle Native USDC SAC on Stellar Testnet */
-export const USDC_SAC_TESTNET = 'CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA';
+/** Verified Live ParallaxRouter (SwapRouterTrait) Contract on Stellar Testnet */
+export const PARALLAX_ROUTER_TESTNET = 'CBWWSPN2I662A5MB2RKZ55I7YCATWQJXDWFYATLF2SK3N5WAVA6DNZP5';
+
+/** Verified Live ParallaxOracle (SEP-40) Contract on Stellar Testnet */
+export const PARALLAX_ORACLE_TESTNET = 'CBTJKZKIOEJUV2ELX7L3NB6D3W2KT7OPLBRGT2ZIC3TORNJFPMF54L42';
+
+/** Mintable Parallax Testnet Settlement pUSDC SAC */
+export const USDC_SAC_TESTNET = 'CBA7KQWJZP4RDSWH72X7W7DOYF7Q22KIZFCCMICCFX4K3BIDVOAG24Q5';
 
 /** Verified Live Testnet Demo Equity SAC Wrappers */
 export const NVDA_TOKEN_TESTNET = 'CAOZ7W4UWQABE4ODOEJXTHLAJABBQCFN5QWTHYCBN6YV7HEKAQNXUEQ4';

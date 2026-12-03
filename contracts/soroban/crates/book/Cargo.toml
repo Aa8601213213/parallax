@@ -15,5 +15,7 @@ parallax-types = { workspace = true }
 
 [dev-dependencies]
 soroban-sdk = { workspace = true, features = ["testutils"] }
+parallax-oracle = { workspace = true }
+parallax-router = { workspace = true }
 parallax-registry = { workspace = true }
 proptest = "1.5"

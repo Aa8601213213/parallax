@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useAccount, usePublicClient, useSendTransaction, useSwitchChain } from 'wagmi';
 import { bsc } from 'wagmi/chains';
 import { ConnectButton } from '@rainbow-me/rainbowkit';
@@ -12,9 +12,11 @@ import {
   TransactionBuilder,
   nativeToScVal,
   rpc,
+  scValToNative,
+  xdr,
 } from '@stellar/stellar-sdk';
 import { STELLAR_TESTNET } from '@parallax/registry';
-import { explainRevert } from '@/lib/errors';
+import { explainRevert, explainSorobanError } from '@/lib/errors';
 import { bscscan, bps, dec, usd as fmtUsd } from '@/lib/format';
 
 type Mode = 'instant-buy' | 'standing-buy' | 'standing-sell';
@@ -36,17 +38,55 @@ type Step = { label: string; state: 'idle' | 'simulating' | 'signing' | 'pending
 export function TradePanel({ ticker, bookDeployed }: { ticker: string; bookDeployed: boolean }) {
   const [network, setNetwork] = useState<'stellar' | 'evm'>('stellar');
   const [stellarAddress, setStellarAddress] = useState<string | null>(null);
+  const [stellarSide, setStellarSide] = useState<'BUY' | 'SELL'>('BUY');
+  const [stellarMinFloor, setStellarMinFloor] = useState('0.50');
   const [stellarBusy, setStellarBusy] = useState(false);
   const [stellarStatus, setStellarStatus] = useState<string | null>(null);
-  const [stellarTxHash, setStellarTxHash] = useState<string | null>(null);
+  const [stellarTxHashes, setStellarTxHashes] = useState<Array<{ label: string; hash: string }>>([]);
   const [stellarError, setStellarError] = useState<string | null>(null);
+  const [lastPlacedOrderId, setLastPlacedOrderId] = useState<bigint | null>(null);
+  const [liveWrapper, setLiveWrapper] = useState<{
+    tokenAddress: string;
+    symbol: string;
+    multiplier: number | null;
+    priceUsd: number | null;
+    routerInventoryTokens: number | null;
+  } | null>(null);
 
   const stellarBookId =
     process.env.NEXT_PUBLIC_STELLAR_BOOK_ID || STELLAR_TESTNET.parallaxBookContractId;
+  const stellarRouterId =
+    process.env.NEXT_PUBLIC_STELLAR_ROUTER_ID || STELLAR_TESTNET.parallaxRouterContractId || '';
+  const stellarUsdcId =
+    process.env.NEXT_PUBLIC_STELLAR_USDC_ID || STELLAR_TESTNET.usdcContractId;
   const stellarRpcUrl =
     process.env.NEXT_PUBLIC_STELLAR_RPC_URL || STELLAR_TESTNET.rpcUrl;
   const stellarPassphrase =
     process.env.NEXT_PUBLIC_STELLAR_NETWORK_PASSPHRASE || STELLAR_TESTNET.networkPassphrase;
+
+  useEffect(() => {
+    let active = true;
+    fetch(`/api/stellar/wrappers?tickers=${encodeURIComponent(ticker.toUpperCase())}`, {
+      cache: 'no-store',
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (!active || !j?.wrappers) return;
+        const found = (j.wrappers as Array<{
+          ticker: string;
+          tokenAddress: string;
+          symbol: string;
+          multiplier: number | null;
+          priceUsd: number | null;
+          routerInventoryTokens: number | null;
+        }>).find((w) => w.ticker.toUpperCase() === ticker.toUpperCase());
+        if (found) setLiveWrapper(found);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [ticker]);
 
   const { address, chainId, isConnected } = useAccount();
   const pc = usePublicClient({ chainId: bsc.id });
@@ -89,6 +129,56 @@ export function TradePanel({ ticker, bookDeployed }: { ticker: string; bookDeplo
     }
   };
 
+  const submitStellarCall = async (
+    label: string,
+    contractId: string,
+    method: string,
+    args: xdr.ScVal[]
+  ): Promise<{ hash: string; returnValue: unknown }> => {
+    if (!stellarAddress) throw new Error('Connect your Freighter wallet first.');
+    const server = new rpc.Server(stellarRpcUrl);
+    const account = await server.getAccount(stellarAddress);
+    const rawTx = new TransactionBuilder(account, {
+      fee: '100000',
+      networkPassphrase: stellarPassphrase,
+    })
+      .addOperation(new Contract(contractId).call(method, ...args))
+      .setTimeout(180)
+      .build();
+
+    setStellarStatus(`Simulating ${label} on Stellar Testnet RPC...`);
+    const preparedTx = await server.prepareTransaction(rawTx);
+    setStellarStatus(`Sign ${label} in Freighter...`);
+
+    const signed = await signTransaction(preparedTx.toXDR(), {
+      networkPassphrase: stellarPassphrase,
+      address: stellarAddress,
+    });
+    if (signed.error || !signed.signedTxXdr) {
+      throw new Error(signed.error?.message || `Signature rejected for ${label}`);
+    }
+
+    setStellarStatus(`Submitting ${label} to Stellar Testnet...`);
+    const txToSend = TransactionBuilder.fromXDR(signed.signedTxXdr, stellarPassphrase);
+    const sendRes = await server.sendTransaction(txToSend);
+    if (sendRes.status === 'ERROR') {
+      throw new Error(`${label} rejected by RPC. Ensure wallet is funded on Testnet.`);
+    }
+
+    setStellarTxHashes((prev) => [...prev, { label, hash: sendRes.hash }]);
+    setStellarStatus(`Polling ledger confirmation for ${label} (${sendRes.hash.slice(0, 8)}...)`);
+
+    const finalRes = await server.pollTransaction(sendRes.hash, { attempts: 15 });
+    if (finalRes.status !== rpc.Api.GetTransactionStatus.SUCCESS) {
+      throw new Error(`${label} finished with status ${finalRes.status}`);
+    }
+    const returnValue =
+      'returnValue' in finalRes && finalRes.returnValue
+        ? scValToNative(finalRes.returnValue)
+        : null;
+    return { hash: sendRes.hash, returnValue };
+  };
+
   const executeStellarOrder = async () => {
     if (!stellarAddress) {
       setStellarError('Connect your Freighter wallet first.');
@@ -100,83 +190,125 @@ export function TradePanel({ ticker, bookDeployed }: { ticker: string; bookDeplo
     }
 
     const numericAmount = parseFloat(amount);
+    const numericFloor = parseFloat(stellarMinFloor);
     if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
-      setStellarError('Enter a valid positive USDC amount.');
+      setStellarError('Enter a valid positive amount.');
+      return;
+    }
+    if (!Number.isFinite(numericFloor) || numericFloor <= 0) {
+      setStellarError('Enter a valid positive share/price floor.');
       return;
     }
 
     setStellarBusy(true);
     setStellarError(null);
-    setStellarTxHash(null);
-    setStellarStatus('Simulating ParallaxBook.place_buy on Stellar Testnet RPC...');
+    setStellarTxHashes([]);
+    setLastPlacedOrderId(null);
 
     try {
       const server = new rpc.Server(stellarRpcUrl);
-      const account = await server.getAccount(stellarAddress);
-      const contract = new Contract(stellarBookId);
-
-      // 7-decimal USDC stroops; conservative 1e16 WAD (0.01 share) default floor if user hasn't set custom floor
-      const payStroops = BigInt(Math.round(numericAmount * 10_000_000));
-      const minSharesWad =
-        floor && parseFloat(floor) > 0
-          ? BigInt(Math.round(parseFloat(floor) * 1e6)) * 1_000_000_000_000n
-          : 10_000_000_000_000_000n;
+      const latest = await server.getLatestLedger();
+      const expLedger = latest.sequence + 10_000;
       const deadline = BigInt(Math.floor(Date.now() / 1000) + 86400);
 
-      const rawTx = new TransactionBuilder(account, {
-        fee: '100000',
-        networkPassphrase: stellarPassphrase,
-      })
-        .addOperation(
-          contract.call(
-            'place_buy',
-            new Address(stellarAddress).toScVal(),
-            nativeToScVal(ticker.toUpperCase(), { type: 'symbol' }),
-            nativeToScVal(payStroops, { type: 'i128' }),
-            nativeToScVal(minSharesWad, { type: 'i128' }),
-            nativeToScVal(deadline, { type: 'u64' }),
-            nativeToScVal(1, { type: 'u32' })
-          )
-        )
-        .setTimeout(180)
-        .build();
+      if (stellarSide === 'BUY') {
+        const payStroops = BigInt(Math.round(numericAmount * 10_000_000));
+        const minSharesWad = BigInt(Math.round(numericFloor * 1e6)) * 1_000_000_000_000n;
 
-      const preparedTx = await server.prepareTransaction(rawTx);
-      setStellarStatus('Waiting for Freighter signature...');
+        // Tx 1: Approve ParallaxBook to pull settlement USDC upon fill
+        await submitStellarCall('1/2 USDC.approve', stellarUsdcId, 'approve', [
+          new Address(stellarAddress).toScVal(),
+          new Address(stellarBookId).toScVal(),
+          nativeToScVal(payStroops, { type: 'i128' }),
+          nativeToScVal(expLedger, { type: 'u32' }),
+        ]);
 
-      const signed = await signTransaction(preparedTx.toXDR(), {
-        networkPassphrase: stellarPassphrase,
-        address: stellarAddress,
-      });
+        // Tx 2: Place non-custodial standing buy order
+        const placed = await submitStellarCall('2/2 ParallaxBook.place_buy', stellarBookId, 'place_buy', [
+          new Address(stellarAddress).toScVal(),
+          nativeToScVal(ticker.toUpperCase(), { type: 'symbol' }),
+          nativeToScVal(payStroops, { type: 'i128' }),
+          nativeToScVal(minSharesWad, { type: 'i128' }),
+          nativeToScVal(deadline, { type: 'u64' }),
+          nativeToScVal(1, { type: 'u32' }),
+        ]);
 
-      if (signed.error || !signed.signedTxXdr) {
-        setStellarError(
-          `Signature cancelled or failed: ${signed.error?.message || 'Wallet rejected request'}`
+        const orderId = placed.returnValue != null ? BigInt(String(placed.returnValue)) : null;
+        setLastPlacedOrderId(orderId);
+        setStellarStatus(
+          `Buy Order ${orderId !== null ? `#${orderId} ` : ''}confirmed on Stellar Testnet! Click "Fill & Send Stocks Out Now" below (or let the keeper fill it).`
         );
-        return;
-      }
-
-      setStellarStatus('Submitting signed transaction to Stellar Testnet...');
-      const txToSend = TransactionBuilder.fromXDR(signed.signedTxXdr, stellarPassphrase);
-      const sendRes = await server.sendTransaction(txToSend);
-
-      if (sendRes.status === 'ERROR') {
-        setStellarError(`Transaction rejected by RPC (status: ${sendRes.status}). Ensure account is funded and on Testnet.`);
-        return;
-      }
-
-      setStellarTxHash(sendRes.hash);
-      setStellarStatus(`Submitted (${sendRes.hash.slice(0, 8)}...); polling ledger confirmation...`);
-
-      const finalRes = await server.pollTransaction(sendRes.hash, { attempts: 15 });
-      if (finalRes.status === rpc.Api.GetTransactionStatus.SUCCESS) {
-        setStellarStatus(`Confirmed on Stellar Testnet at ledger #${finalRes.ledger}.`);
       } else {
-        setStellarError(`Transaction finished with status: ${finalRes.status}`);
+        if (!liveWrapper?.tokenAddress) {
+          throw new Error(`No registered Stellar Testnet wrapper found for ${ticker.toUpperCase()}.`);
+        }
+        const sharesWad = BigInt(Math.round(numericAmount * 1e6)) * 1_000_000_000_000n;
+        const minUsdcPerShare = BigInt(Math.round(numericFloor * 10_000_000));
+        const mult = liveWrapper.multiplier ?? 1.0;
+        const approveTokens = BigInt(Math.ceil((numericAmount / mult) * 10_000_000)) + 10n;
+
+        // Tx 1: Approve stock SAC to ParallaxBook
+        await submitStellarCall(`1/2 ${liveWrapper.symbol}.approve`, liveWrapper.tokenAddress, 'approve', [
+          new Address(stellarAddress).toScVal(),
+          new Address(stellarBookId).toScVal(),
+          nativeToScVal(approveTokens, { type: 'i128' }),
+          nativeToScVal(expLedger, { type: 'u32' }),
+        ]);
+
+        // Tx 2: Place non-custodial standing sell order
+        const placed = await submitStellarCall('2/2 ParallaxBook.place_sell', stellarBookId, 'place_sell', [
+          new Address(stellarAddress).toScVal(),
+          nativeToScVal(ticker.toUpperCase(), { type: 'symbol' }),
+          nativeToScVal(sharesWad, { type: 'i128' }),
+          nativeToScVal(minUsdcPerShare, { type: 'i128' }),
+          nativeToScVal(deadline, { type: 'u64' }),
+          nativeToScVal(1, { type: 'u32' }),
+        ]);
+
+        const orderId = placed.returnValue != null ? BigInt(String(placed.returnValue)) : null;
+        setLastPlacedOrderId(orderId);
+        setStellarStatus(
+          `Sell Order ${orderId !== null ? `#${orderId} ` : ''}confirmed on Stellar Testnet! Click "Fill & Settle Now" below.`
+        );
       }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      setStellarError(`Stellar Testnet transaction failed: ${msg}`);
+      setStellarError(explainSorobanError(err));
+    } finally {
+      setStellarBusy(false);
+    }
+  };
+
+  const executeStellarFillNow = async () => {
+    if (!stellarAddress || lastPlacedOrderId === null || !stellarRouterId) return;
+    setStellarBusy(true);
+    setStellarError(null);
+    try {
+      const routeBytes =
+        stellarSide === 'SELL' && liveWrapper?.tokenAddress
+          ? new Address(liveWrapper.tokenAddress).toScVal().toXDR()
+          : Buffer.alloc(0);
+
+      await submitStellarCall(
+        `ParallaxBook.fill (#${lastPlacedOrderId})`,
+        stellarBookId,
+        'fill',
+        [
+          new Address(stellarAddress).toScVal(),
+          nativeToScVal(lastPlacedOrderId, { type: 'u64' }),
+          nativeToScVal(0, { type: 'u32' }),
+          new Address(stellarRouterId).toScVal(),
+          nativeToScVal(routeBytes, { type: 'bytes' }),
+        ]
+      );
+
+      setStellarStatus(
+        stellarSide === 'BUY'
+          ? `Order #${lastPlacedOrderId} filled on-chain! Real ${liveWrapper?.symbol ?? ticker} stock tokens have been delivered to your wallet.`
+          : `Sell Order #${lastPlacedOrderId} filled on-chain! Settlement USDC delivered to your wallet.`
+      );
+      setLastPlacedOrderId(null);
+    } catch (err) {
+      setStellarError(explainSorobanError(err));
     } finally {
       setStellarBusy(false);
     }
@@ -280,16 +412,41 @@ export function TradePanel({ ticker, bookDeployed }: { ticker: string; bookDeplo
               <span className="font-mono text-[11px]">WAD (18 Decimals Normalized)</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-graphite">Circuit Breakers:</span>
-              <span className="font-mono text-[11px] text-net">Active (&lt; 2.5% deviation)</span>
+              <span className="text-graphite">Live SEP-40 Multiplier:</span>
+              <span className="font-mono text-[11px] text-net">
+                {liveWrapper?.multiplier != null ? `${liveWrapper.multiplier.toFixed(4)}x shares/token` : 'Loading…'}
+              </span>
             </div>
             <div className="flex justify-between">
-              <span className="text-graphite">Batch Execution:</span>
-              <span className="font-mono text-[11px] text-net">Enabled (Soroban Multi-Fill)</span>
+              <span className="text-graphite">Router Quote / Inventory:</span>
+              <span className="font-mono text-[11px]">
+                {liveWrapper?.priceUsd != null
+                  ? `$${liveWrapper.priceUsd.toFixed(2)} (${liveWrapper.routerInventoryTokens?.toLocaleString() ?? 0} ${liveWrapper.symbol})`
+                  : 'Unpriced on Testnet'}
+              </span>
             </div>
           </div>
 
-          <label className="block text-sm text-graphite" htmlFor="stellarAmt">Spend (Stellar USDC)</label>
+          <div className="grid grid-cols-2 gap-1 rounded-[12px] bg-paper-2 p-1 text-xs font-medium">
+            <button
+              type="button"
+              onClick={() => { setStellarSide('BUY'); setStellarMinFloor('0.50'); setLastPlacedOrderId(null); }}
+              className={`rounded-[9px] py-2 transition ${stellarSide === 'BUY' ? 'bg-[#7D00FF] text-white' : 'text-graphite hover:text-ink'}`}
+            >
+              Standing Buy (Receive Stocks)
+            </button>
+            <button
+              type="button"
+              onClick={() => { setStellarSide('SELL'); setStellarMinFloor('100'); setLastPlacedOrderId(null); }}
+              className={`rounded-[9px] py-2 transition ${stellarSide === 'SELL' ? 'bg-ink text-paper' : 'text-graphite hover:text-ink'}`}
+            >
+              Standing Sell (Receive USDC)
+            </button>
+          </div>
+
+          <label className="block text-sm text-graphite" htmlFor="stellarAmt">
+            {stellarSide === 'BUY' ? 'Spend (Testnet pUSDC)' : `Shares to Sell (${ticker})`}
+          </label>
           <input
             id="stellarAmt"
             inputMode="decimal"
@@ -298,23 +455,48 @@ export function TradePanel({ ticker, bookDeployed }: { ticker: string; bookDeplo
             className="num w-full rounded-[14px] border border-rule bg-paper px-4 py-3 text-2xl font-display"
           />
 
+          <label className="block text-sm text-graphite" htmlFor="stellarFloor">
+            {stellarSide === 'BUY' ? `Minimum Real Shares Floor (${ticker} WAD)` : 'Minimum pUSDC per Share'}
+          </label>
+          <input
+            id="stellarFloor"
+            inputMode="decimal"
+            value={stellarMinFloor}
+            onChange={(e) => setStellarMinFloor(e.target.value.replace(/[^0-9.]/g, ''))}
+            className="num w-full rounded-[14px] border border-rule bg-paper px-4 py-2.5 text-lg font-mono"
+          />
+
           {!stellarAddress ? (
             <button
               onClick={connectFreighter}
               disabled={stellarBusy}
               className="flex w-full items-center justify-center gap-2 rounded-[14px] bg-[#7D00FF] py-3 font-medium text-white transition hover:bg-[#6800D6]"
             >
-              {stellarBusy ? <Loader2 className="size-4 animate-spin" /> : null} Connect Freighter / xBull
+              {stellarBusy ? <Loader2 className="size-4 animate-spin" /> : null} Connect Freighter (Stellar Testnet)
             </button>
           ) : (
             <div className="space-y-2">
               <button
                 onClick={executeStellarOrder}
-                disabled={stellarBusy || !amount}
+                disabled={stellarBusy || !amount || !stellarMinFloor}
                 className="flex w-full items-center justify-center gap-2 rounded-[14px] bg-[#7D00FF] py-3 font-medium text-white transition hover:bg-[#6800D6] disabled:opacity-50"
               >
-                {stellarBusy ? <Loader2 className="size-4 animate-spin" /> : <ShieldCheck className="size-4" />} Sign Soroban Standing Order
+                {stellarBusy ? <Loader2 className="size-4 animate-spin" /> : <ShieldCheck className="size-4" />}
+                {stellarSide === 'BUY' ? '1. Approve pUSDC & Place Buy Order' : `1. Approve ${ticker} & Place Sell Order`}
               </button>
+
+              {lastPlacedOrderId !== null && stellarRouterId && (
+                <button
+                  onClick={executeStellarFillNow}
+                  disabled={stellarBusy}
+                  className="flex w-full items-center justify-center gap-2 rounded-[14px] bg-net py-3 font-medium text-white transition hover:opacity-90 disabled:opacity-50"
+                >
+                  {stellarBusy ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />}
+                  {stellarSide === 'BUY'
+                    ? `2. Fill Order #${lastPlacedOrderId} & Send Stocks Out`
+                    : `2. Fill Sell Order #${lastPlacedOrderId} & Receive pUSDC`}
+                </button>
+              )}
 
               <button
                 onClick={async () => {
@@ -322,15 +504,26 @@ export function TradePanel({ ticker, bookDeployed }: { ticker: string; bookDeplo
                   setStellarBusy(true);
                   setStellarError(null);
                   try {
-                    const res = await fetch(`https://friendbot.stellar.org?addr=${encodeURIComponent(stellarAddress)}`);
-                    if (res.ok) {
-                      setStellarStatus(`Testnet Friendbot funded ${stellarAddress.slice(0, 6)}...${stellarAddress.slice(-4)} with 10,000 Testnet XLM.`);
-                    } else {
-                      const body = await res.text();
-                      setStellarStatus(`Friendbot response (${res.status}): account may already be funded. ${body.slice(0, 120)}`);
-                    }
+                    const res = await fetch('/api/testnet/faucet', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ address: stellarAddress }),
+                    });
+                    const j = (await res.json()) as {
+                      ok?: boolean;
+                      xlmFunded?: boolean;
+                      usdcMinted?: boolean;
+                      note?: string;
+                      error?: string;
+                    };
+                    if (!res.ok) throw new Error(j.error || 'Faucet error');
+                    setStellarStatus(
+                      j.usdcMinted
+                        ? `Funded ${stellarAddress.slice(0, 6)}...${stellarAddress.slice(-4)} with Testnet XLM + 1,000 pUSDC.`
+                        : j.note || 'Testnet Friendbot XLM requested.'
+                    );
                   } catch (err) {
-                    setStellarError(`Friendbot request failed: ${err instanceof Error ? err.message : String(err)}`);
+                    setStellarError(explainSorobanError(err));
                   } finally {
                     setStellarBusy(false);
                   }
@@ -338,7 +531,7 @@ export function TradePanel({ ticker, bookDeployed }: { ticker: string; bookDeplo
                 disabled={stellarBusy}
                 className="flex w-full items-center justify-center gap-2 rounded-[14px] border border-[#7D00FF]/30 bg-[#7D00FF]/10 py-2.5 text-xs font-medium text-[#7D00FF] hover:bg-[#7D00FF]/20"
               >
-                ⚡ Fund Connected Account via Testnet Friendbot
+                ⚡ Fund Testnet Wallet (XLM + pUSDC Faucet)
               </button>
             </div>
           )}
@@ -348,15 +541,21 @@ export function TradePanel({ ticker, bookDeployed }: { ticker: string; bookDeplo
               {stellarError}
             </p>
           )}
-          {stellarTxHash && (
-            <a
-              href={`https://stellar.expert/explorer/testnet/tx/${stellarTxHash}`}
-              target="_blank"
-              rel="noreferrer"
-              className="flex items-center gap-1.5 font-mono text-xs text-[#7D00FF] underline"
-            >
-              View tx on StellarExpert Testnet ({stellarTxHash.slice(0, 10)}...) <ExternalLink className="size-3.5" />
-            </a>
+          {stellarTxHashes.length > 0 && (
+            <ul className="space-y-1">
+              {stellarTxHashes.map((tx) => (
+                <li key={tx.hash}>
+                  <a
+                    href={`https://stellar.expert/explorer/testnet/tx/${tx.hash}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex items-center gap-1.5 font-mono text-xs text-[#7D00FF] underline"
+                  >
+                    {tx.label}: {tx.hash.slice(0, 10)}… <ExternalLink className="size-3.5" />
+                  </a>
+                </li>
+              ))}
+            </ul>
           )}
 
           {stellarStatus && (

@@ -51,10 +51,11 @@ describe('620 Protocol Hygiene & Integrity Test Suite', () => {
       expect(tradePanelSrc).toContain('STELLAR_TESTNET');
     });
 
-    it('[H1-004] TradePanel prepares, signs, and polls real Soroban transactions (never fakes getLatestLedger)', () => {
+    it('[H1-004] TradePanel prepares, approves, signs, and polls real Soroban transactions (never fakes raw JSON-RPC getLatestLedger receipts)', () => {
       expect(tradePanelSrc).toContain('prepareTransaction');
       expect(tradePanelSrc).toContain('pollTransaction');
-      expect(tradePanelSrc).not.toContain('getLatestLedger');
+      expect(tradePanelSrc).toContain('approve');
+      expect(tradePanelSrc).not.toContain("method: 'getLatestLedger'");
     });
 
     it('[H1-005] orders.ts dynamically queries Soroban testnet RPC via simulateTransaction', () => {

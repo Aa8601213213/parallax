@@ -1,0 +1,58 @@
+{
+  "verifiedAt": "2026-12-03T15:08:01.431Z",
+  "network": "stellar-testnet",
+  "contracts": {
+    "parallaxBook": {
+      "contractId": "CBQBFMUKKWW5P6Y37NKRM77PSGZGAGXQKUE2LWKVJ34MUFGYY2OPES4G",
+      "wasmHash": "6dc6060cc6a19fd37c875272cc09dc0f3f98c28ad4a85023d3f2e1a6ec8650d5"
+    },
+    "wrapperRegistry": {
+      "contractId": "CCMRGJKG2OCHEK47CIWYDEMJIEXGFGZR3MSHCC3JFQSJ3AM55II5ZIZ4",
+      "wasmHash": "10e723c29daabbf8a6d424fad2a28e8eb184f0f021d1a210c7320d5d14d53e71"
+    },
+    "parallaxRouter": {
+      "contractId": "CBWWSPN2I662A5MB2RKZ55I7YCATWQJXDWFYATLF2SK3N5WAVA6DNZP5",
+      "wasmHash": "bea6ac3b549cc74a92c2b90c411017896d7c1ad68e8f476d2821b9c4131fb77d"
+    },
+    "parallaxOracle": {
+      "contractId": "CBTJKZKIOEJUV2ELX7L3NB6D3W2KT7OPLBRGT2ZIC3TORNJFPMF54L42",
+      "wasmHash": "eeae19b8f905fb3aecc1ec91586076d0301995d360d2159c56c5d8d709f1c433"
+    },
+    "usdcSac": "CBA7KQWJZP4RDSWH72X7W7DOYF7Q22KIZFCCMICCFX4K3BIDVOAG24Q5",
+    "circleTestnetUsdcSac": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA"
+  },
+  "admin": "GAUE4N72VRMLJQ6Q2UVM3WO3NG7RUUIJQP66BHGTERQG2M6W2OZAYANK",
+  "buyer": "GDRDVM5UVXUY4YFUHE66RAQNTUHEEG2F5DWV2Z2MKPZASFKBTS2RGO3X",
+  "newlyListedStock": {
+    "ticker": "MSFT",
+    "symbol": "pMSFT",
+    "tokenAddress": "CA7CQP2PQEQ2NBHPKUJSAS4NDUR7NMFZYSDJVJD3DYIJQDVID54RZ6QB",
+    "priceUsd": 400
+  },
+  "buyAndSendStocksOut": {
+    "orderId": "3",
+    "usdcPaid": "800.0000000",
+    "stocksDeliveredToBuyer": "2.0000000 pMSFT",
+    "bookResidualUsdc": "0",
+    "bookResidualStock": "0"
+  },
+  "shareFloorRefusal": {
+    "orderId": "4",
+    "oracleMultiplierSet": "0.8x (8000000)",
+    "revertedWith": "Error(Contract, #11) ShareFloorNotMet",
+    "buyerUsdcUntouched": true
+  },
+  "sellAndReturnUsdc": {
+    "orderId": "5",
+    "stocksSold": "1.0000000 pMSFT",
+    "usdcReturnedToBuyer": "400.0000000 pUSDC"
+  },
+  "buyerBalances": {
+    "usdcBefore": "3200.0000000",
+    "usdcAfterBuy": "2400.0000000",
+    "usdcFinal": "2800.0000000",
+    "msftBefore": "2.0000000",
+    "msftAfterBuy": "4.0000000",
+    "msftFinal": "3.0000000"
+  }
+}

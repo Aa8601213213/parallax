@@ -422,16 +422,16 @@ describe('Tier 1: Feature Coverage (F1 to F18)', () => {
   // F10: Automated Testnet Deployment
   // ==========================================
   describe('F10: Automated Testnet Deployment', () => {
-    it('[F10-01] verifies official Stellar Testnet USDC Native SAC contract ID in configuration', () => {
-      expect(STELLAR_TESTNET.usdcContractId).toBe('CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA');
+    it('[F10-01] verifies live Testnet Settlement pUSDC SAC contract ID in configuration', () => {
+      expect(STELLAR_TESTNET.usdcContractId).toBe('CBA7KQWJZP4RDSWH72X7W7DOYF7Q22KIZFCCMICCFX4K3BIDVOAG24Q5');
     });
 
     it('[F10-02] verifies live ParallaxBook testnet contract ID in configuration', () => {
-      expect(STELLAR_TESTNET.parallaxBookContractId).toBe('CD2VJB7WPCYY43NLHHX2KYUQEACSBIVVMR7A4KCZDTP4AQBN23FCB4NY');
+      expect(STELLAR_TESTNET.parallaxBookContractId).toBe('CBQBFMUKKWW5P6Y37NKRM77PSGZGAGXQKUE2LWKVJ34MUFGYY2OPES4G');
     });
 
     it('[F10-03] verifies live WrapperRegistry testnet contract ID in configuration', () => {
-      expect(STELLAR_TESTNET.wrapperRegistryContractId).toBe('CAJGBRHYD2BPRPOK7RNV6KHCO74NJDPJ5LQ73U4YJLJ6PYBIUNVH5O5F');
+      expect(STELLAR_TESTNET.wrapperRegistryContractId).toBe('CCMRGJKG2OCHEK47CIWYDEMJIEXGFGZR3MSHCC3JFQSJ3AM55II5ZIZ4');
     });
 
     it('[F10-04] verifies mainnet deployment configuration records distinct contract addresses', () => {

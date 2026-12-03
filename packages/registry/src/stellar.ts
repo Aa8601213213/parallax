@@ -11,18 +11,21 @@ export interface StellarNetworkConfig {
   usdcContractId: string;
   parallaxBookContractId: string;
   wrapperRegistryContractId: string;
+  parallaxRouterContractId?: string;
+  parallaxOracleContractId?: string;
 }
 
 export const STELLAR_TESTNET: StellarNetworkConfig = {
   networkPassphrase: 'Test SDF Network ; September 2015',
   rpcUrl: 'https://soroban-testnet.stellar.org',
   horizonUrl: 'https://horizon-testnet.stellar.org',
-  // Official Circle Native USDC SAC on Stellar Testnet
-  usdcContractId: 'CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA',
-  // Live deployed ParallaxBook (soroban-sdk v27, wasm32v1-none)
-  parallaxBookContractId: 'CD2VJB7WPCYY43NLHHX2KYUQEACSBIVVMR7A4KCZDTP4AQBN23FCB4NY',
-  // Live deployed WrapperRegistry (soroban-sdk v27, wasm32v1-none)
-  wrapperRegistryContractId: 'CAJGBRHYD2BPRPOK7RNV6KHCO74NJDPJ5LQ73U4YJLJ6PYBIUNVH5O5F',
+  // Mintable Parallax Testnet Settlement pUSDC SAC (live in .deployments/testnet.json)
+  usdcContractId: 'CBA7KQWJZP4RDSWH72X7W7DOYF7Q22KIZFCCMICCFX4K3BIDVOAG24Q5',
+  // Live deployed 4-contract stack (soroban-sdk v27, wasm32v1-none)
+  parallaxBookContractId: 'CBQBFMUKKWW5P6Y37NKRM77PSGZGAGXQKUE2LWKVJ34MUFGYY2OPES4G',
+  wrapperRegistryContractId: 'CCMRGJKG2OCHEK47CIWYDEMJIEXGFGZR3MSHCC3JFQSJ3AM55II5ZIZ4',
+  parallaxRouterContractId: 'CBWWSPN2I662A5MB2RKZ55I7YCATWQJXDWFYATLF2SK3N5WAVA6DNZP5',
+  parallaxOracleContractId: 'CBTJKZKIOEJUV2ELX7L3NB6D3W2KT7OPLBRGT2ZIC3TORNJFPMF54L42',
 };
 
 export const STELLAR_MAINNET: StellarNetworkConfig = {
@@ -34,6 +37,8 @@ export const STELLAR_MAINNET: StellarNetworkConfig = {
   // Intentionally empty pending Soroban Audit Bank review
   parallaxBookContractId: '',
   wrapperRegistryContractId: '',
+  parallaxRouterContractId: '',
+  parallaxOracleContractId: '',
 };
 
 export interface StellarWrapperRecord {

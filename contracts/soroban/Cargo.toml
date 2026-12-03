@@ -2,6 +2,8 @@
 resolver = "2"
 members = [
     "crates/types",
+    "crates/oracle",
+    "crates/router",
     "crates/registry",
     "crates/book",
 ]
@@ -16,6 +18,8 @@ repository = "https://github.com/parallaxtoken/parallax"
 [workspace.dependencies]
 soroban-sdk = "27"
 parallax-types = { path = "crates/types" }
+parallax-oracle = { path = "crates/oracle" }
+parallax-router = { path = "crates/router" }
 parallax-registry = { path = "crates/registry" }
 
 [profile.release]

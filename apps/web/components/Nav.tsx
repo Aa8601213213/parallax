@@ -8,7 +8,7 @@ import { useState } from 'react';
 import { WalletButton } from './WalletButton';
 import { EditionBanner } from './EditionBanner';
 
-const LINKS: [string, string][] = [['Shelf', '/app'], ['Orders', '/app/orders'], ['Agent', '/app/agent'], ['Proof', '/proof'], ['Verify', '/verify']];
+const LINKS: [string, string][] = [['Shelf', '/app'], ['List Stock', '/app/list'], ['Orders', '/app/orders'], ['Agent', '/app/agent'], ['Proof', '/proof'], ['Verify', '/verify']];
 
 /** The Shelf owns /app and the ticker pages; every other link owns its own prefix. */
 const isActive = (path: string, href: string): boolean => (href === '/app' ? path === '/app' || path.startsWith('/app/t/') : path === href || path.startsWith(`${href}/`));

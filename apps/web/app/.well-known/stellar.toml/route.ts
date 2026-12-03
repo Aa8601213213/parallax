@@ -33,6 +33,20 @@ is_asset_anchor = false
 desc = "Parallax Testnet demo AAPL equity SAC wrapper"
 
 [[CURRENCIES]]
+code = "pUSDC"
+issuer = "GAUE4N72VRMLJQ6Q2UVM3WO3NG7RUUIJQP66BHGTERQG2M6W2OZAYANK"
+status = "test"
+is_asset_anchor = false
+desc = "Parallax Testnet Settlement USD Coin SAC"
+
+[[CURRENCIES]]
+code = "pMSFT"
+issuer = "GAUE4N72VRMLJQ6Q2UVM3WO3NG7RUUIJQP66BHGTERQG2M6W2OZAYANK"
+status = "test"
+is_asset_anchor = false
+desc = "Parallax Testnet demo MSFT equity SAC wrapper"
+
+[[CURRENCIES]]
 code = "pTSLA"
 issuer = "GAUE4N72VRMLJQ6Q2UVM3WO3NG7RUUIJQP66BHGTERQG2M6W2OZAYANK"
 status = "test"
