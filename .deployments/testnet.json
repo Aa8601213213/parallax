@@ -1,0 +1,39 @@
+{
+  "network": "testnet",
+  "networkPassphrase": "Test SDF Network ; September 2015",
+  "rpcUrl": "https://soroban-testnet.stellar.org",
+  "deployedAt": "2026-12-03T02:29:38.063Z",
+  "deployer": "GAUE4N72VRMLJQ6Q2UVM3WO3NG7RUUIJQP66BHGTERQG2M6W2OZAYANK",
+  "contracts": {
+    "parallaxBook": {
+      "contractId": "CD2VJB7WPCYY43NLHHX2KYUQEACSBIVVMR7A4KCZDTP4AQBN23FCB4NY",
+      "wasmHash": "6dc6060cc6a19fd37c875272cc09dc0f3f98c28ad4a85023d3f2e1a6ec8650d5"
+    },
+    "wrapperRegistry": {
+      "contractId": "CAJGBRHYD2BPRPOK7RNV6KHCO74NJDPJ5LQ73U4YJLJ6PYBIUNVH5O5F",
+      "wasmHash": "10e723c29daabbf8a6d424fad2a28e8eb184f0f021d1a210c7320d5d14d53e71"
+    },
+    "usdcSac": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA"
+  },
+  "wrappers": [
+    {
+      "ticker": "NVDA",
+      "symbol": "pNVDA",
+      "tokenAddress": "CAOZ7W4UWQABE4ODOEJXTHLAJABBQCFN5QWTHYCBN6YV7HEKAQNXUEQ4",
+      "issuer": "GAUE4N72VRMLJQ6Q2UVM3WO3NG7RUUIJQP66BHGTERQG2M6W2OZAYANK"
+    },
+    {
+      "ticker": "AAPL",
+      "symbol": "pAAPL",
+      "tokenAddress": "CD7J2P4S6PL6ARDWJBPZQZDMNQWOOKIP5UHKW3RPU2YGOE2FTRDYBATZ",
+      "issuer": "GAUE4N72VRMLJQ6Q2UVM3WO3NG7RUUIJQP66BHGTERQG2M6W2OZAYANK"
+    },
+    {
+      "ticker": "TSLA",
+      "symbol": "pTSLA",
+      "tokenAddress": "CBRULU2SD2XEQNXMUV47L373U6XNUW2T7SS2OHNS2AQV4GLBZEI37EJC",
+      "issuer": "GAUE4N72VRMLJQ6Q2UVM3WO3NG7RUUIJQP66BHGTERQG2M6W2OZAYANK"
+    }
+  ],
+  "smokeTestOrderId": "0"
+}

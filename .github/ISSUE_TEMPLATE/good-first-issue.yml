@@ -1,0 +1,34 @@
+name: Good First Issue (Trivial · 100 pts)
+description: Scoped starter issue suitable for Drips Wave contributors
+title: "[Good First Issue]: "
+labels: ["good first issue", "drips-wave", "trivial-100"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Welcome to **Parallax** on Stellar! Please read `CONTRIBUTING.md` before claiming this issue. One issue = one PR.
+  - type: textarea
+    id: summary
+    attributes:
+      label: Task Summary
+      description: Clear, self-contained description of what needs to be built or fixed.
+    validations:
+      required: true
+  - type: textarea
+    id: files
+    attributes:
+      label: Exact Files to Modify
+      description: List the exact file paths involved.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance Criteria
+      value: |
+        - [ ] Matches 2026 Stellar baseline (`soroban-sdk` v27 / `wasm32v1-none` / `@stellar/stellar-sdk` v17+)
+        - [ ] Unit tests added and passing (`cargo test` and/or `pnpm -r test`)
+        - [ ] Zero mocks, hardcoded prices, or committed secrets
+        - [ ] CI checks green
+    validations:
+      required: true

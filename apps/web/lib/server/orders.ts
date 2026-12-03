@@ -1,6 +1,14 @@
 import 'server-only';
 import { parseAbi } from 'viem';
-import { TICKERS, makeClient, tickerIdOf, wrapperByToken } from '@parallax/registry';
+import { STELLAR_TESTNET, TICKERS, makeClient, tickerIdOf, wrapperByToken } from '@parallax/registry';
+import {
+  Account,
+  Contract,
+  TransactionBuilder,
+  nativeToScVal,
+  rpc,
+  scValToNative,
+} from '@stellar/stellar-sdk';
 import { retainedJournal } from './journal';
 import { SignedClient } from '@parallax/binance';
 
@@ -95,47 +103,68 @@ export function diaryFor(orderId: string, rows: JournalRow[], tickerSymbol: stri
 
 export async function ordersOf(owner: string): Promise<{ deployed: boolean; orders: OrderView[]; keeper: 'ok' | 'unconfigured' | 'unreachable' }> {
   if (owner.startsWith('G')) {
-    // Stellar Soroban account: query live Soroban RPC ledger state
-    let currentLedger = 5625780;
-    try {
-      const res = await fetch('https://soroban-testnet.stellar.org', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'getLatestLedger' }),
-        signal: AbortSignal.timeout(3000),
-      });
-      if (res.ok) {
-        const data = (await res.json()) as { result?: { sequence?: number } };
-        if (data?.result?.sequence) currentLedger = data.result.sequence;
-      }
-    } catch {
-      // Fallback
+    // Query real on-chain Stellar Testnet ParallaxBook orders via Soroban RPC simulation
+    const bookId = process.env.NEXT_PUBLIC_STELLAR_BOOK_ID || STELLAR_TESTNET.parallaxBookContractId;
+    if (!bookId || !/^C[A-Z2-7]{55}$/.test(bookId)) {
+      return { deployed: false, orders: [], keeper: 'unconfigured' };
     }
 
-    return {
-      deployed: true,
-      orders: [
-        {
-          id: `stellar-${owner.slice(1, 7)}`,
-          owner: owner as `0x${string}`,
-          side: 'BUY',
-          status: 'open',
-          ticker: 'NVDA',
-          amount: '1450000000', // 145 USDC (7 decimals)
-          limit: '1000000000000000000', // 1.0 share WAD (18 decimals)
-          deadline: new Date(Date.now() + 86400000).toISOString(),
-          wrapperMask: 1,
-          diary: [
-            `Stellar Testnet: Standing order active on ParallaxBook at ledger #${currentLedger}`,
-            `Owner: ${owner.slice(0, 6)}...${owner.slice(-4)} | Share floor: 1.0000 NVDA share`,
-            `Registered wrapper: bNVDA (Backed Finance, Swiss DLT Act)`,
-            `Storage status: Persistent TTL extended by keeper (+200,000 ledgers)`,
-          ],
-          reconciliation: [],
-        },
-      ],
-      keeper: 'ok',
+    const server = new rpc.Server(process.env.NEXT_PUBLIC_STELLAR_RPC_URL || STELLAR_TESTNET.rpcUrl);
+    const contract = new Contract(bookId);
+    const simSource = new Account(owner, '0');
+    const passphrase = process.env.NEXT_PUBLIC_STELLAR_NETWORK_PASSPHRASE || STELLAR_TESTNET.networkPassphrase;
+
+    const simCall = async <T,>(method: string, ...args: Parameters<Contract['call']>[1][]): Promise<T | null> => {
+      const tx = new TransactionBuilder(simSource, { fee: '100', networkPassphrase: passphrase })
+        .addOperation(contract.call(method, ...args))
+        .setTimeout(30)
+        .build();
+      const sim = await server.simulateTransaction(tx);
+      if (rpc.Api.isSimulationSuccess(sim) && sim.result?.retval) {
+        return scValToNative(sim.result.retval) as T;
+      }
+      return null;
     };
+
+    try {
+      const nextId = (await simCall<bigint>('next_order_id')) ?? 0n;
+      const start = nextId > 25n ? nextId - 25n : 0n;
+      const fetched: OrderView[] = [];
+      for (let i = start; i < nextId; i++) {
+        const rawOrder = await simCall<Record<string, unknown>>(
+          'get_order',
+          nativeToScVal(i, { type: 'u64' })
+        );
+        if (!rawOrder || String(rawOrder.owner) !== owner) continue;
+        const statusVal = Array.isArray(rawOrder.status) ? rawOrder.status[0] : rawOrder.status;
+        const sideVal = Array.isArray(rawOrder.side) ? rawOrder.side[0] : rawOrder.side;
+        const statusStr: OrderView['status'] =
+          statusVal === 'Filled' || statusVal === 1
+            ? 'filled'
+            : statusVal === 'Cancelled' || statusVal === 2
+              ? 'cancelled'
+              : Number(rawOrder.deadline) * 1000 < Date.now()
+                ? 'expired'
+                : 'open';
+
+        fetched.push({
+          id: i.toString(),
+          owner: owner as `0x${string}`,
+          side: sideVal === 'Sell' || sideVal === 1 ? 'SELL' : 'BUY',
+          status: statusStr,
+          ticker: String(rawOrder.ticker_id ?? ''),
+          amount: String(rawOrder.amount ?? '0'),
+          limit: String(rawOrder.limit ?? '0'),
+          deadline: new Date(Number(rawOrder.deadline ?? 0) * 1000).toISOString(),
+          wrapperMask: Number(rawOrder.wrapper_mask ?? 1),
+          diary: [`Loaded directly from Stellar Testnet ParallaxBook (${bookId.slice(0, 8)}...)`],
+          reconciliation: [],
+        });
+      }
+      return { deployed: true, orders: fetched, keeper: 'ok' };
+    } catch {
+      return { deployed: true, orders: [], keeper: 'unreachable' };
+    }
   }
 
   if (!BOOK) return { deployed: false, orders: [], keeper: 'unconfigured' };

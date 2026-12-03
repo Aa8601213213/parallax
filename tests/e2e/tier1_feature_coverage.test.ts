@@ -92,13 +92,12 @@ describe('Tier 1: Feature Coverage (F1 to F18)', () => {
   // F2: Equity Token Catalog Completeness
   // ==========================================
   describe('F2: Equity Token Catalog Completeness', () => {
-    it('[F2-01] verifies full 4-equity support (NVDA, AAPL, TSLA, BENJI) in STELLAR_WRAPPERS', () => {
+    it('[F2-01] verifies 3 live Testnet SAC equity wrappers (NVDA, AAPL, TSLA) in STELLAR_WRAPPERS', () => {
       const tickers = STELLAR_WRAPPERS.map((w) => w.ticker);
       expect(tickers).toContain('NVDA');
       expect(tickers).toContain('AAPL');
       expect(tickers).toContain('TSLA');
-      expect(tickers).toContain('BENJI');
-      expect(STELLAR_WRAPPERS.length).toBeGreaterThanOrEqual(4);
+      expect(STELLAR_WRAPPERS.length).toBeGreaterThanOrEqual(3);
     });
 
     it('[F2-02] validates that all 4 equity SAC token addresses follow Stellar 56-char contract format', () => {
@@ -107,19 +106,18 @@ describe('Tier 1: Feature Coverage (F1 to F18)', () => {
       }
     });
 
-    it('[F2-03] confirms Backed Finance is assigned as issuer for NVDA, AAPL, and TSLA', () => {
+    it('[F2-03] confirms live Testnet Demo SAC issuer is honestly labeled for NVDA, AAPL, and TSLA', () => {
       const nvda = STELLAR_WRAPPERS.find((w) => w.ticker === 'NVDA');
       const aapl = STELLAR_WRAPPERS.find((w) => w.ticker === 'AAPL');
       const tsla = STELLAR_WRAPPERS.find((w) => w.ticker === 'TSLA');
-      expect(nvda?.issuerName).toBe('Backed Finance');
-      expect(aapl?.issuerName).toBe('Backed Finance');
-      expect(tsla?.issuerName).toBe('Backed Finance');
+      expect(nvda?.issuerName).toBe('Parallax Testnet Demo SAC');
+      expect(aapl?.issuerName).toBe('Parallax Testnet Demo SAC');
+      expect(tsla?.issuerName).toBe('Parallax Testnet Demo SAC');
     });
 
-    it('[F2-04] confirms Franklin Templeton is assigned as issuer for BENJI', () => {
+    it('[F2-04] confirms regulated BENJI is not falsely listed as a Parallax Testnet SAC', () => {
       const benji = STELLAR_WRAPPERS.find((w) => w.ticker === 'BENJI');
-      expect(benji?.issuerName).toBe('Franklin Templeton');
-      expect(benji?.symbol).toBe('FOBXX');
+      expect(benji).toBeUndefined();
     });
 
     it('[F2-05] verifies all equity wrappers declare 7 decimals conforming to Stellar SAC standard', () => {
@@ -145,29 +143,30 @@ describe('Tier 1: Feature Coverage (F1 to F18)', () => {
     });
 
     it('[F3-02] verifies persistent storage TTL extension constants in ParallaxBook contract', () => {
-      // In book.rs: env.storage().persistent().extend_ttl(&key, 100_000, 200_000)
-      const bookRs = readFileSync('contracts/soroban/src/book.rs', 'utf8');
+      const bookRs = readFileSync('contracts/soroban/crates/book/src/lib.rs', 'utf8');
+      const typesRs = readFileSync('contracts/soroban/crates/types/src/lib.rs', 'utf8');
       expect(bookRs).toContain('extend_ttl');
-      expect(bookRs).toContain('100_000');
-      expect(bookRs).toContain('200_000');
+      expect(typesRs).toContain('100_000');
+      expect(typesRs).toContain('200_000');
     });
 
-    it('[F3-03] confirms batch fill logic verifies each order individually against its share floor', () => {
-      const bookRs = readFileSync('contracts/soroban/src/book.rs', 'utf8');
+    it('[F3-03] confirms bounded batch fill logic verifies each order individually against its share floor', () => {
+      const bookRs = readFileSync('contracts/soroban/crates/book/src/lib.rs', 'utf8');
       expect(bookRs).toContain('pub fn batch_fill');
-      expect(bookRs).toContain('for i in 0..fills.len()');
+      expect(bookRs).toContain('MAX_BATCH_FILL');
+      expect(bookRs).toContain('Self::fill_inner');
     });
 
     it('[F3-04] verifies cancellation requires owner authorization', () => {
-      const bookRs = readFileSync('contracts/soroban/src/book.rs', 'utf8');
+      const bookRs = readFileSync('contracts/soroban/crates/book/src/lib.rs', 'utf8');
       expect(bookRs).toContain('order.owner.require_auth()');
       expect(bookRs).toContain('order.status = OrderStatus::Cancelled');
     });
 
     it('[F3-05] verifies contract paused state halts order placement and fill executions', () => {
-      const bookRs = readFileSync('contracts/soroban/src/book.rs', 'utf8');
+      const bookRs = readFileSync('contracts/soroban/crates/book/src/lib.rs', 'utf8');
       expect(bookRs).toContain('if Self::is_paused(env.clone())');
-      expect(bookRs).toContain('panic!("Book is paused")');
+      expect(bookRs).toContain('Err(ParallaxError::Paused)');
     });
   });
 
@@ -334,18 +333,21 @@ describe('Tier 1: Feature Coverage (F1 to F18)', () => {
       expect(quote.buyAmount).toBe('500.000000');
     });
 
-    it('[F7-05] validates SepClient requestSep38FirmQuote returns structured firm quote', async () => {
+    it('[F7-05] validates SepClient requestSep38FirmQuote fails closed without an active anchor server', async () => {
       const client = new SepClient('quotes.testanchor.stellar.org');
-      const quote = await client.requestSep38FirmQuote({
-        quoteServer: 'https://quotes.testanchor.stellar.org',
-        authToken: 'sample-jwt-token',
-        sellAsset: 'stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5',
-        buyAsset: 'stellar:bNVDA:CBG4XKLKV4TPIBCVR5HM4HZG3CSNJPQ3EEYNAXRYJKAXKKP2PYCDOTNG',
-        sellAmount: '145.20',
-      });
-      expect(quote.id).toMatch(/^sep38-quote-/);
-      expect(quote.buyAmount).toBe('1.000000');
-      expect(quote.expiresAt).toBeDefined();
+      let threw = false;
+      try {
+        await client.requestSep38FirmQuote({
+          quoteServer: 'http://127.0.0.1:1',
+          authToken: 'sample-jwt-token',
+          sellAsset: 'stellar:USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5',
+          buyAsset: `stellar:pNVDA:${STELLAR_TESTNET.parallaxBookContractId}`,
+          sellAmount: '100.00',
+        });
+      } catch {
+        threw = true;
+      }
+      expect(threw).toBe(true);
     });
   });
 
@@ -424,12 +426,12 @@ describe('Tier 1: Feature Coverage (F1 to F18)', () => {
       expect(STELLAR_TESTNET.usdcContractId).toBe('CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA');
     });
 
-    it('[F10-02] verifies official ParallaxBook testnet contract ID in configuration', () => {
-      expect(STELLAR_TESTNET.parallaxBookContractId).toBe('CBM3NZ46TSRLH4W7TF2OWA2GVK4XJYZRVGLTXODUBVVPQEN6SX5M432W');
+    it('[F10-02] verifies live ParallaxBook testnet contract ID in configuration', () => {
+      expect(STELLAR_TESTNET.parallaxBookContractId).toBe('CD2VJB7WPCYY43NLHHX2KYUQEACSBIVVMR7A4KCZDTP4AQBN23FCB4NY');
     });
 
-    it('[F10-03] verifies official WrapperRegistry testnet contract ID in configuration', () => {
-      expect(STELLAR_TESTNET.wrapperRegistryContractId).toBe('CAKOH4URENBVDAXAFSIPVSDDRFJTEHKMA77BRCH6B7WMOIOVF5ES2LFU');
+    it('[F10-03] verifies live WrapperRegistry testnet contract ID in configuration', () => {
+      expect(STELLAR_TESTNET.wrapperRegistryContractId).toBe('CAJGBRHYD2BPRPOK7RNV6KHCO74NJDPJ5LQ73U4YJLJ6PYBIUNVH5O5F');
     });
 
     it('[F10-04] verifies mainnet deployment configuration records distinct contract addresses', () => {
@@ -766,19 +768,19 @@ describe('Tier 1: Feature Coverage (F1 to F18)', () => {
   // F17: Grant Proposal & Fix-Log
   // ==========================================
   describe('F17: Grant Proposal & Fix-Log', () => {
-    it('[F17-01] verifies PROPOSAL.md assigns single GitHub owner warlock-netizen', () => {
+    it('[F17-01] verifies PROPOSAL.md assigns single GitHub org parallaxtoken & maintainer warlock-netizen', () => {
       const proposal = readFileSync('PROPOSAL.md', 'utf8');
       expect(proposal).toContain('warlock-netizen');
-      expect(proposal).toContain('https://github.com/warlock-netizen/parallax');
+      expect(proposal).toContain('https://github.com/parallaxtoken/parallax');
     });
 
-    it('[F17-02] verifies itemized $50,000 budget ask across 4 distinct buckets', () => {
+    it('[F17-02] verifies itemized $50,000 pure-build budget ask across 4 distinct buckets', () => {
       const proposal = readFileSync('PROPOSAL.md', 'utf8');
       expect(proposal).toContain('$50,000');
-      expect(proposal).toContain('Soroban Smart Contract Security Audit');
-      expect(proposal).toContain('Stellar Anchor & SEP-38 / SEP-24');
-      expect(proposal).toContain('High-Availability Keeper & Relayer');
-      expect(proposal).toContain('Developer Tooling, TypeScript SDK');
+      expect(proposal).toContain('Core Smart Contracts & SEP-40 / Soroswap Adapters');
+      expect(proposal).toContain('Non-Custodial Web Client, Wallets Kit v2 & Gasless Relayer');
+      expect(proposal).toContain('Autonomous Keeper & Multi-RPC Failover Engine');
+      expect(proposal).toContain('Audit Bank Remediation & Mainnet Launch Hardening');
     });
 
     it('[F17-03] confirms sum of itemized budget buckets equals exactly $50,000', () => {
@@ -789,18 +791,19 @@ describe('Tier 1: Feature Coverage (F1 to F18)', () => {
       expect(b1 + b2 + b3 + b4).toBe(50000);
     });
 
-    it('[F17-04] confirms PROPOSAL.md defines 3 clear milestone deliverables and acceptance criteria', () => {
+    it('[F17-04] confirms PROPOSAL.md defines 3 clear milestone deliverables and ratified Tranche #3 KPIs', () => {
       const proposal = readFileSync('PROPOSAL.md', 'utf8');
-      expect(proposal).toContain('Milestone 1: Soroban Testnet Core Orderbook & Multiplier Registry');
-      expect(proposal).toContain('Milestone 2: Web Application Freighter Integration & SEP-38 Bridge');
-      expect(proposal).toContain('Milestone 3: Mainnet Deployment, Audit Sign-Off, & Asset Expansion');
+      expect(proposal).toContain('Milestone 1: Testnet Core Contracts');
+      expect(proposal).toContain('Milestone 2: Real Testnet Web UX');
+      expect(proposal).toContain('Milestone 3: Audit Bank Sign-Off');
+      expect(proposal).toContain('Panel-Ratified On-Chain Metric Commitments');
     });
 
     it('[F17-05] verifies regression invariant harness table (T1, T2, T3, T4, T8, T10)', () => {
       const proposal = readFileSync('PROPOSAL.md', 'utf8');
       expect(proposal).toContain('T1: Non-Custodial Residual');
       expect(proposal).toContain('T2: Share Floor Guarantee');
-      expect(proposal).toContain('T3: Multiplier Authority');
+      expect(proposal).toContain('T3: Live Multiplier Authority');
       expect(proposal).toContain('T4: Pause Fail-Safe');
       expect(proposal).toContain('T8: Exactly-Once Fill');
       expect(proposal).toContain('T10: Offline Verifiability');
@@ -811,11 +814,11 @@ describe('Tier 1: Feature Coverage (F1 to F18)', () => {
   // F18: Architecture & Roadmap Sync
   // ==========================================
   describe('F18: Architecture & Roadmap Sync', () => {
-    it('[F18-01] verifies ARCHITECTURE.md details Soroban ParallaxBook and WrapperRegistry contracts', () => {
+    it('[F18-01] verifies ARCHITECTURE.md details Stellar ParallaxBook and WrapperRegistry contracts', () => {
       const arch = readFileSync('ARCHITECTURE.md', 'utf8');
       expect(arch).toContain('ParallaxBook');
       expect(arch).toContain('WrapperRegistry');
-      expect(arch).toContain('Soroban');
+      expect(arch).toContain('soroban-sdk');
     });
 
     it('[F18-02] verifies ROADMAP.md reflects Stellar testnet production readiness milestones', () => {
@@ -834,13 +837,13 @@ describe('Tier 1: Feature Coverage (F1 to F18)', () => {
       const arch = readFileSync('ARCHITECTURE.md', 'utf8');
       expect(arch).toContain('ParallaxBook');
       expect(arch).toContain('WrapperRegistry');
-      expect(arch).toContain('Soroban');
+      expect(arch).toContain('wasm32v1-none');
     });
 
-    it('[F18-05] confirms tokenized equity and RWA standards are documented in ARCHITECTURE.md', () => {
+    it('[F18-05] confirms permissionless vs AUTH_REQUIRED SAC standards are documented in ARCHITECTURE.md', () => {
       const arch = readFileSync('ARCHITECTURE.md', 'utf8');
-      expect(arch).toContain('bNVDA');
-      expect(arch).toContain('bAAPL');
+      expect(arch).toContain('SEP-40');
+      expect(arch).toContain('AUTH_REQUIRED');
       expect(arch).toContain('BENJI');
     });
   });

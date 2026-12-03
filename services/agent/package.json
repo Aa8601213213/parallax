@@ -9,11 +9,11 @@
   "homepage": "https://web-mu-rosy-80.vercel.app",
   "repository": {
     "type": "git",
-    "url": "https://github.com/parallax-protocol/parallax.git",
+    "url": "https://github.com/parallaxtoken/parallax.git",
     "directory": "services/agent"
   },
   "bugs": {
-    "url": "https://github.com/parallax-protocol/parallax/issues"
+    "url": "https://github.com/parallaxtoken/parallax/issues"
   },
   "scripts": { "register": "tsx src/register.ts", "job": "tsx src/job.ts" },
   "dependencies": { "@bnbagent/sdk": "0.6.0", "viem": "2.21.55", "@parallax/kernel": "workspace:*", "@parallax/registry": "workspace:*" },

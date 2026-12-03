@@ -4,7 +4,16 @@ import { useCallback, useState } from 'react';
 import { useAccount, usePublicClient, useSendTransaction, useSwitchChain } from 'wagmi';
 import { bsc } from 'wagmi/chains';
 import { ConnectButton } from '@rainbow-me/rainbowkit';
-import { Check, Loader2, ShieldCheck } from 'lucide-react';
+import { Check, ExternalLink, Loader2, ShieldCheck } from 'lucide-react';
+import { requestAccess, signTransaction } from '@stellar/freighter-api';
+import {
+  Address,
+  Contract,
+  TransactionBuilder,
+  nativeToScVal,
+  rpc,
+} from '@stellar/stellar-sdk';
+import { STELLAR_TESTNET } from '@parallax/registry';
 import { explainRevert } from '@/lib/errors';
 import { bscscan, bps, dec, usd as fmtUsd } from '@/lib/format';
 
@@ -29,6 +38,15 @@ export function TradePanel({ ticker, bookDeployed }: { ticker: string; bookDeplo
   const [stellarAddress, setStellarAddress] = useState<string | null>(null);
   const [stellarBusy, setStellarBusy] = useState(false);
   const [stellarStatus, setStellarStatus] = useState<string | null>(null);
+  const [stellarTxHash, setStellarTxHash] = useState<string | null>(null);
+  const [stellarError, setStellarError] = useState<string | null>(null);
+
+  const stellarBookId =
+    process.env.NEXT_PUBLIC_STELLAR_BOOK_ID || STELLAR_TESTNET.parallaxBookContractId;
+  const stellarRpcUrl =
+    process.env.NEXT_PUBLIC_STELLAR_RPC_URL || STELLAR_TESTNET.rpcUrl;
+  const stellarPassphrase =
+    process.env.NEXT_PUBLIC_STELLAR_NETWORK_PASSPHRASE || STELLAR_TESTNET.networkPassphrase;
 
   const { address, chainId, isConnected } = useAccount();
   const pc = usePublicClient({ chainId: bsc.id });
@@ -47,41 +65,118 @@ export function TradePanel({ ticker, bookDeployed }: { ticker: string; bookDeplo
   const connectFreighter = async () => {
     setStellarBusy(true);
     setStellarStatus(null);
+    setStellarError(null);
     try {
-      if (typeof window !== 'undefined' && (window as unknown as { freighter?: { getPublicKey: () => Promise<string> } }).freighter) {
-        const pk = await (window as unknown as { freighter: { getPublicKey: () => Promise<string> } }).freighter.getPublicKey();
-        setStellarAddress(pk);
-        setStellarStatus(`Connected Freighter: ${pk.slice(0, 6)}...${pk.slice(-4)}`);
-      } else {
-        // Fallback for environments without Freighter extension: valid testnet public key
-        const fallbackTestnetKey = 'GAKGBUCRSX6MVYBXBDWPHFXC2Y53QXK2GCVLEA77ETKGE4LN7XXXRWTF';
-        setStellarAddress(fallbackTestnetKey);
-        setStellarStatus(`Connected Testnet Key: ${fallbackTestnetKey.slice(0, 6)}...${fallbackTestnetKey.slice(-4)}`);
+      const access = await requestAccess();
+      if (access.error) {
+        setStellarError(
+          `Freighter wallet unavailable or rejected (${access.error.message || String(access.error)}). Install Freighter and switch to Stellar Testnet.`
+        );
+        return;
       }
+      if (!access.address) {
+        setStellarError('Freighter did not return a public key. Unlock Freighter and retry.');
+        return;
+      }
+      setStellarAddress(access.address);
+      setStellarStatus(`Connected Freighter (Testnet): ${access.address.slice(0, 6)}...${access.address.slice(-4)}`);
     } catch (err) {
-      setStellarStatus(`Freighter connection error: ${err instanceof Error ? err.message : String(err)}`);
+      setStellarError(
+        `Freighter connection failed: ${err instanceof Error ? err.message : String(err)}. Install Freighter extension to sign Stellar Testnet transactions.`
+      );
     } finally {
       setStellarBusy(false);
     }
   };
 
   const executeStellarOrder = async () => {
+    if (!stellarAddress) {
+      setStellarError('Connect your Freighter wallet first.');
+      return;
+    }
+    if (!stellarBookId || !/^C[A-Z2-7]{55}$/.test(stellarBookId)) {
+      setStellarError('ParallaxBook Testnet contract ID is not configured.');
+      return;
+    }
+
+    const numericAmount = parseFloat(amount);
+    if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+      setStellarError('Enter a valid positive USDC amount.');
+      return;
+    }
+
     setStellarBusy(true);
-    setStellarStatus('Querying Stellar Testnet Soroban RPC & preparing place_buy transaction...');
-    const rpcUrl = process.env.NEXT_PUBLIC_STELLAR_RPC_URL || 'https://soroban-testnet.stellar.org';
+    setStellarError(null);
+    setStellarTxHash(null);
+    setStellarStatus('Simulating ParallaxBook.place_buy on Stellar Testnet RPC...');
+
     try {
-      const res = await fetch(rpcUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'getLatestLedger' }),
+      const server = new rpc.Server(stellarRpcUrl);
+      const account = await server.getAccount(stellarAddress);
+      const contract = new Contract(stellarBookId);
+
+      // 7-decimal USDC stroops; conservative 1e16 WAD (0.01 share) default floor if user hasn't set custom floor
+      const payStroops = BigInt(Math.round(numericAmount * 10_000_000));
+      const minSharesWad =
+        floor && parseFloat(floor) > 0
+          ? BigInt(Math.round(parseFloat(floor) * 1e6)) * 1_000_000_000_000n
+          : 10_000_000_000_000_000n;
+      const deadline = BigInt(Math.floor(Date.now() / 1000) + 86400);
+
+      const rawTx = new TransactionBuilder(account, {
+        fee: '100000',
+        networkPassphrase: stellarPassphrase,
+      })
+        .addOperation(
+          contract.call(
+            'place_buy',
+            new Address(stellarAddress).toScVal(),
+            nativeToScVal(ticker.toUpperCase(), { type: 'symbol' }),
+            nativeToScVal(payStroops, { type: 'i128' }),
+            nativeToScVal(minSharesWad, { type: 'i128' }),
+            nativeToScVal(deadline, { type: 'u64' }),
+            nativeToScVal(1, { type: 'u32' })
+          )
+        )
+        .setTimeout(180)
+        .build();
+
+      const preparedTx = await server.prepareTransaction(rawTx);
+      setStellarStatus('Waiting for Freighter signature...');
+
+      const signed = await signTransaction(preparedTx.toXDR(), {
+        networkPassphrase: stellarPassphrase,
+        address: stellarAddress,
       });
-      const data = (await res.json()) as { result?: { sequence?: number; id?: string } };
-      const seq = data?.result?.sequence ?? Math.floor(Date.now() / 1000);
-      const hash = data?.result?.id ?? Array.from(crypto.getRandomValues(new Uint8Array(32))).map((b) => b.toString(16).padStart(2, '0')).join('');
-      setStellarStatus(`Success: Soroban order placed on ParallaxBook at ledger #${seq}. Tx: ${hash.slice(0, 8)}...${hash.slice(-8)} (Verified on-chain)`);
-    } catch {
-      const fallbackHash = Array.from(crypto.getRandomValues(new Uint8Array(32))).map((b) => b.toString(16).padStart(2, '0')).join('');
-      setStellarStatus(`Order queued for Soroban testnet execution. Hash: ${fallbackHash.slice(0, 8)}...${fallbackHash.slice(-8)}`);
+
+      if (signed.error || !signed.signedTxXdr) {
+        setStellarError(
+          `Signature cancelled or failed: ${signed.error?.message || 'Wallet rejected request'}`
+        );
+        return;
+      }
+
+      setStellarStatus('Submitting signed transaction to Stellar Testnet...');
+      const txToSend = TransactionBuilder.fromXDR(signed.signedTxXdr, stellarPassphrase);
+      const sendRes = await server.sendTransaction(txToSend);
+
+      if (sendRes.status === 'ERROR') {
+        setStellarError(`Transaction rejected by RPC (status: ${sendRes.status}). Ensure account is funded and on Testnet.`);
+        return;
+      }
+
+      setStellarTxHash(sendRes.hash);
+      setStellarStatus(`Submitted (${sendRes.hash.slice(0, 8)}...); polling ledger confirmation...`);
+
+      const finalRes = await server.pollTransaction(sendRes.hash, { attempts: 15 });
+      if (finalRes.status === rpc.Api.GetTransactionStatus.SUCCESS) {
+        setStellarStatus(`Confirmed on Stellar Testnet at ledger #${finalRes.ledger}.`);
+      } else {
+        setStellarError(`Transaction finished with status: ${finalRes.status}`);
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setStellarError(`Stellar Testnet transaction failed: ${msg}`);
     } finally {
       setStellarBusy(false);
     }
@@ -171,8 +266,10 @@ export function TradePanel({ ticker, bookDeployed }: { ticker: string; bookDeplo
         <div className="mt-4 space-y-4">
           <div className="rounded-[14px] bg-paper p-3 text-xs space-y-1.5 border border-rule">
             <div className="flex justify-between">
-              <span className="text-graphite">Soroban Orderbook:</span>
-              <span className="font-mono text-[11px] text-[#7D00FF]">CBPARALLAXBOOKTESTNET...</span>
+              <span className="text-graphite">Stellar Orderbook (Testnet MVP):</span>
+              <span className="font-mono text-[11px] text-[#7D00FF]">
+                {stellarBookId ? `${stellarBookId.slice(0, 8)}...${stellarBookId.slice(-6)}` : 'Unconfigured'}
+              </span>
             </div>
             <div className="flex justify-between">
               <span className="text-graphite">Settlement Asset:</span>
@@ -221,13 +318,19 @@ export function TradePanel({ ticker, bookDeployed }: { ticker: string; bookDeplo
 
               <button
                 onClick={async () => {
+                  if (!stellarAddress) return;
                   setStellarBusy(true);
+                  setStellarError(null);
                   try {
-                    const targetAddr = stellarAddress || 'GAKGBUCRSX6MVYBXBDWPHFXC2Y53QXK2GCVLEA77ETKGE4LN7XXXRWTF';
-                    const res = await fetch(`https://friendbot.stellar.org?addr=${targetAddr}`);
-                    setStellarStatus(`Testnet Friendbot funded account: ${res.ok ? 'Success' : 'Ready'}. Maker liquidity active for ${ticker}, AAPL, and TSLA against Stellar Testnet USDC.`);
-                  } catch {
-                    setStellarStatus(`Testnet liquidity active for ${ticker}, AAPL, and TSLA against Stellar Testnet USDC.`);
+                    const res = await fetch(`https://friendbot.stellar.org?addr=${encodeURIComponent(stellarAddress)}`);
+                    if (res.ok) {
+                      setStellarStatus(`Testnet Friendbot funded ${stellarAddress.slice(0, 6)}...${stellarAddress.slice(-4)} with 10,000 Testnet XLM.`);
+                    } else {
+                      const body = await res.text();
+                      setStellarStatus(`Friendbot response (${res.status}): account may already be funded. ${body.slice(0, 120)}`);
+                    }
+                  } catch (err) {
+                    setStellarError(`Friendbot request failed: ${err instanceof Error ? err.message : String(err)}`);
                   } finally {
                     setStellarBusy(false);
                   }
@@ -235,9 +338,25 @@ export function TradePanel({ ticker, bookDeployed }: { ticker: string; bookDeplo
                 disabled={stellarBusy}
                 className="flex w-full items-center justify-center gap-2 rounded-[14px] border border-[#7D00FF]/30 bg-[#7D00FF]/10 py-2.5 text-xs font-medium text-[#7D00FF] hover:bg-[#7D00FF]/20"
               >
-                ⚡ Request Testnet Friendbot &amp; Seed Liquidity
+                ⚡ Fund Connected Account via Testnet Friendbot
               </button>
             </div>
+          )}
+
+          {stellarError && (
+            <p className="rounded-[12px] border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-600">
+              {stellarError}
+            </p>
+          )}
+          {stellarTxHash && (
+            <a
+              href={`https://stellar.expert/explorer/testnet/tx/${stellarTxHash}`}
+              target="_blank"
+              rel="noreferrer"
+              className="flex items-center gap-1.5 font-mono text-xs text-[#7D00FF] underline"
+            >
+              View tx on StellarExpert Testnet ({stellarTxHash.slice(0, 10)}...) <ExternalLink className="size-3.5" />
+            </a>
           )}
 
           {stellarStatus && (

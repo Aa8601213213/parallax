@@ -56,9 +56,9 @@ describe('@parallax/stellar-sdk', () => {
       expect(USDC_SAC_TESTNET).toMatch(/^C[A-Z0-9]{55}$/);
     });
 
-    it('contains all 4 equity wrappers in catalog conforming to SAC 7 decimals', () => {
+    it('contains all 3 deployed Testnet SAC equity wrappers conforming to SAC 7 decimals', () => {
       expect(STELLAR_EQUITY_TICKERS).toEqual(['NVDA', 'AAPL', 'TSLA', 'BENJI']);
-      expect(STELLAR_EQUITY_CATALOG).toHaveLength(4);
+      expect(STELLAR_EQUITY_CATALOG).toHaveLength(3);
 
       for (const item of STELLAR_EQUITY_CATALOG) {
         expect(item.decimals).toBe(7);

@@ -1,90 +1,73 @@
-# Parallax Architecture
+# Parallax Architecture (2026 Stellar Smart Contracts Baseline)
 
 Spine: **Wrappers quote. Shares decide.**
 
-No price is compared, displayed as a deal, or enforced on-chain in token units. Every comparison and every limit is in underlying shares, converted with a unit factor read from the blockchain at the moment of execution. The agent proposes; deterministic code computes what a share costs; the contract refuses any fill that delivers fewer shares than the owner signed for.
+Every limit order in Parallax is denominated in real underlying shares (18-decimal `WAD`), and share delivery is enforced atomically inside the Stellar Smart Contract fill transaction using live on-chain multipliers.
 
 ---
 
-## Stellar Soroban Architecture
-
-On the Stellar network, Parallax operates via native WebAssembly (WASM) smart contracts using the `soroban-sdk` (v20+):
+## 1. System & Execution Flow
 
 ```mermaid
 flowchart LR
-  U[User Wallet Freighter / xBull] --> W[Parallax Web App / API]
-  W --> K[Share-Equivalence Kernel]
-  R[Wrapper Registry<br/>Soroban Contract] --> K
-  K --> P{Policy}
-  P -- standing order --> PB[ParallaxBook (Soroban)]
-  KP[Autonomous Stellar Keeper] -->|simulate via Soroban RPC| PB
-  PB -->|shares_per_token read in-tx| CH[(Stellar Network)]
-  PB -->|Execute Swap via SAC| AMM[Soroswap / Phoenix AMM]
-  PB -->|Verify shares >= min_shares| U
+  U["User Wallet (Freighter / Wallets Kit v2)"] -->|"1. Sign place_buy / place_sell + SAC approve"| PB["ParallaxBook (wasm32v1-none)"]
+  K["Autonomous Keeper"] -->|"2. Simulate & submit fill / batch_fill (<=20)"| PB
+  PB -->|"3. shares_per_token(token)"| WR["WrapperRegistry (wasm32v1-none)"]
+  WR -->|"4. SEP-40 lastprice + max_age check"| ORA["SEP-40 Oracle (Reflector)"]
+  PB -->|"5. transfer_from (delta-checked) + swap"| AMM["Allowlisted Router (Soroswap / Phoenix)"]
+  AMM -->|"6. Deliver output SAC tokens"| PB
+  PB -->|"7. Enforce shares >= order.limit & transfer"| U
 ```
 
 ---
 
-## The Execution Flow
+## 2. Smart Contract Workspace (`contracts/soroban/`)
 
-```
- quote ──> kernel ──> simulate ──> fill ──> unit read ──> share floor ──> receipt
-   │         │            │          │          │               │            │
- routes   rank in     Soroban       anyone    registry reads  shares >=     OrderFilled
- + RWA    shares      RPC           calls     the issuer's    min_shares    event with
- status   not tokens  simulation    Parallax  own source     else PANIC    unit + shares
-                                    Book      in this tx      ShareFloor
-```
+Compiled with **`soroban-sdk = "27"`** targeting **`wasm32v1-none`** (`opt-level = "z"`, `overflow-checks = true`, `strip = "symbols"`, `panic = "abort"`, `lto = true`, WASM `<= 128 KB`).
 
----
-
-## Core Components
-
-| Path | Role | Execution Environment |
+| Crate | WASM Artifact | Responsibility |
 |---|---|---|
-| `contracts/soroban/src/book.rs` | `ParallaxBook`: Non-custodial limit orders, persistent storage TTL extensions, atomic share floor invariant | Stellar Soroban (WASM) |
-| `contracts/soroban/src/registry.rs` | `WrapperRegistry`: Active wrappers, allowlisted DEX routers, dynamic multiplier unit reads | Stellar Soroban (WASM) |
-| `packages/kernel` | Unit-safe fixed-point math, 7-decimal USDC stroops to 18-decimal WAD conversions, session clock | TypeScript (Pure Math) |
-| `packages/registry` | Stellar network endpoints (Testnet/Mainnet), native SAC USDC addresses, RWA wrapper catalog | TypeScript |
-| `services/keeper` | Autonomous Stellar keeper: polls Soroban RPC, evaluates orders, broadcasts `fill` | Node.js / TypeScript |
-| `apps/web` | Next.js web application, trading panel, portfolio review, MCP agent routes | Next.js / React |
-| `skills/parallax` | Autonomous Agent Wallet skill | CLI / Agent tool |
+| `crates/types` | library | Shared `#[contracttype]` structs (`Order`, `Wrapper`, `FillArgs`), `#[contracterror]` `ParallaxError`, `Sep40OracleClient`, safe `pow10_i128` |
+| `crates/registry` | `parallax_registry.wasm` | Active wrapper catalog, allowlisted routers, token pause switches, live **SEP-40 Oracle** share multiplier resolution, CAP-0058 `__constructor`, SEP-49 `upgrade` |
+| `crates/book` | `parallax_book.wasm` | Non-custodial limit order book, dynamic `token.decimals()`, post-transfer balance delta checks, bounded `batch_fill` (`<= 20`), CAP-0058 `__constructor`, CAP-0067 `#[contractevent]`, SEP-49 `upgrade` |
 
 ---
 
-## Unit Mechanisms on Stellar
+## 3. 3-Tier Storage & TTL Architecture
 
-| Asset Category | Where the Unit Lives | Read Mechanism in Contract |
-|---|---|---|
-| **Stellar Native RWAs (e.g. BENJI / FOBXX)** | Stellar Asset Contract (SAC) | 1:1 parity with underlying fund shares |
-| **Bridged Equity Wrappers (Backed bNVDA, bAAPL)** | Token Multiplier or Oracle | `shares_per_token(token)` reads live scaling factor |
-| **Synthetic / Oracle Equities** | Reflector / Pyth Oracle on Soroban | Real-time equity oracle feed query |
+| Contract | Storage Tier | Keys | TTL Extension Policy |
+|---|---|---|---|
+| `ParallaxBook` | `instance()` | `Admin`, `Usdc`, `Registry`, `NextId`, `Paused` | Extended (`100_000` / `200_000` ledgers) in `__constructor` and on every state-mutating call |
+| `ParallaxBook` | `persistent()` | `Order(u64)` (fine-grained per-order key for CAP-063 parallel tx throughput) | Extended (`100_000` / `200_000` ledgers) on `place_buy`, `place_sell`, `cancel`, and `fill` |
+| `WrapperRegistry` | `instance()` | `Admin`, `Oracle`, `MaxOracleAge` | Extended (`100_000` / `200_000` ledgers) in `__constructor` and on every admin mutation |
+| `WrapperRegistry` | `persistent()` | `Wrapper(Symbol)`, `Known(Address)`, `IssuerOf(Address)`, `IsRouter(Address)`, `IsPaused(Address)`, `CustomUnit(Address)`, `OracleAsset(Address)` | Extended (`100_000` / `200_000` ledgers) on every write via `set_persistent` |
 
----
-
-## Stellar Standards & Regulatory Architecture
-
-Parallax integrates natively with core Stellar Ecosystem Proposals (SEPs) to ensure institutional and retail compliance:
-
-- **SEP-1 (`stellar.toml`):** Machine-readable discovery of protocol contracts, network passphrases, and anchor endpoints.
-- **SEP-10 (Web Authentication):** Challenge-response cryptographic authentication using Stellar Ed25519 public keys.
-- **SEP-24 (Hosted Deposit & Withdrawal):** Direct off-ramp and on-ramp rail to regulated financial institutions and anchor gateways.
-- **SEP-38 (Anchor RFQ Quotes):** Real-time indicative and firm binding quotes for tokenized stocks and commodities against USDC.
-- **Non-Custodial Architecture:** Smart contracts never escrow user funds prior to fill execution. Compliance, KYC, and AML obligations remain exclusively with licensed asset anchors (e.g. Backed Finance Swiss DLT Act tokens, Ondo Capital, or Franklin Templeton).
+> **Security rule:** TTL expiration is **never** used as an order deadline. Deadlines are enforced strictly against `env.ledger().timestamp() > order.deadline`.
 
 ---
 
-## Batch Execution & Keeper Economics
+## 4. Authorization Tree
 
-To ensure economic resilience during network fee surges:
-1. **Batch Settlement (`batch_fill`):** Keepers bundle up to 20 limit order fills in a single Soroban transaction, amortizing base fees and reducing per-fill ledger overhead by 80%.
-2. **Oracle Circuit Breaker:** Keepers monitor price divergence against 5-minute TWAP oracles. If divergence exceeds 250 bps (2.5%), execution halts automatically to protect traders from arbitrage front-running.
-3. **Emergency Circuit Breaker:** Administrative authority (transferred to a multi-signature Stellar account) can invoke `set_paused(true)` across `ParallaxBook` and `WrapperRegistry` to freeze execution during issuer de-peg incidents.
+- **Admin methods** (`set_admin`, `set_paused`, `set_oracle`, `add_wrapper`, `set_router`, `set_custom_unit`, `set_oracle_asset`, `upgrade`): Load `Admin` from `instance()` storage first, then call `admin.require_auth()`.
+- **Order lifecycle** (`place_buy`, `place_sell`, `cancel`): Enforce `owner.require_auth()` at the outer contract boundary.
+- **Execution (`fill`, `batch_fill`)**: Enforce `filler.require_auth()` at the outer boundary. Funds move from `owner` via pre-approved SAC allowances (`token_client.transfer_from(&contract_addr, &order.owner, &contract_addr, &amount)`), so `ParallaxBook` holds **zero user funds between transactions** (`T1`).
 
 ---
 
-## Trust Boundaries
+## 5. Token-Consumer & SAC Compliance
 
-- **The Smart Contract** trusts only the curated registry and the on-chain unit sources it reads in the fill transaction.
-- **The Keeper** is completely untrusted by the contract: anyone may fill; the worst an offline or malicious keeper can do is nothing.
-- **The Web App** never signs and never holds private keys. Transactions are prepared and previewed for the user's wallet to sign.
+- **Dynamic decimals:** `ParallaxBook::fill()` calls `token_client.decimals()` at runtime and normalizes with checked `pow10_i128(decimals)` instead of assuming 7 decimals.
+- **Post-transfer balance delta:** Both Buy (`tokens_out = bal_after - bal_before`) and Sell (`tok_received = bal_after - bal_before`) measure exact received balances to survive fee-on-transfer or rebasing token wrappers.
+- **Regulated (`AUTH_REQUIRED`) vs. Permissionless SACs:** Permissionless SACs settle natively through `ParallaxBook`. Regulated SACs with `AUTH_REQUIRED` / `AUTH_CLAWBACK_ENABLED` (such as Franklin Templeton `BENJI`) require explicit issuer authorization for the contract address before listing on Mainnet.
+
+---
+
+## 6. Off-Chain Components
+
+| Path | Role |
+|---|---|
+| `packages/kernel` | Pure fixed-point math (`WAD` / `STROOP` / basis points) & session policy |
+| `packages/registry` | Network configs (loaded from real `.deployments/testnet.json`), fail-closed SEP-1/10/38 client |
+| `packages/stellar-sdk` | TypeScript client wrappers for `ParallaxBook` and `WrapperRegistry` using `@stellar/stellar-sdk` v17+ |
+| `services/keeper` | Fail-closed autonomous keeper querying Soroban RPC & live equity reference feeds (zero hardcoded fallback prices) |
+| `apps/web` | Next.js 15 interface with real Freighter / Stellar RPC signing & submission (Testnet MVP) |

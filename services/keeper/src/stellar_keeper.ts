@@ -71,14 +71,14 @@ export interface BatchFillExecutionResult {
 }
 
 /**
- * Fetches real-time equity quotes from Binance spot API with strict
- * enforcement of Franklin Templeton BENJI / FOBXX $1.0000 fixed NAV parity.
+ * Fetches live equity reference quotes (fail-closed; never fabricates hardcoded fallback prices).
+ * Uses an explicit reference quote feed (Yahoo Finance chart API or configured oracle URL)
+ * rather than Binance spot (which does not list US equity spot pairs).
  */
-export async function fetchBinanceEquityQuote(ticker: string): Promise<BinanceStockQuote> {
+export async function fetchReferenceEquityQuote(ticker: string): Promise<BinanceStockQuote> {
   const normalized = ticker.trim().toUpperCase();
 
-  // Franklin Templeton BENJI / FOBXX: strictly enforce the fixed $1.0000 NAV parity invariant
-  // without calling Binance CEX (which does not trade BENJI)
+  // Franklin Templeton BENJI / FOBXX: money-market fund targeting $1.0000 NAV
   if (normalized === 'BENJI' || normalized === 'FOBXX') {
     return {
       ticker: 'BENJI',
@@ -88,42 +88,46 @@ export async function fetchBinanceEquityQuote(ticker: string): Promise<BinanceSt
     };
   }
 
-  const FALLBACK_PRICES: Record<string, number> = {
-    NVDA: 145.0,
-    AAPL: 220.0,
-    TSLA: 310.0,
+  const customUrl = process.env.PARALLAX_EQUITY_ORACLE_URL;
+  const endpoint = customUrl
+    ? `${customUrl.replace(/\/$/, '')}/${encodeURIComponent(normalized)}`
+    : `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(normalized)}?interval=1m&range=1d`;
+
+  const res = await fetch(endpoint, {
+    headers: { 'User-Agent': 'ParallaxKeeper/1.0 (+https://github.com/parallaxtoken/parallax)' },
+    signal: AbortSignal.timeout(8000),
+  });
+
+  if (!res.ok) {
+    throw new Error(`Reference equity quote unavailable for ${normalized}: HTTP ${res.status}`);
+  }
+
+  const data = (await res.json()) as {
+    price?: number | string;
+    chart?: { result?: Array<{ meta?: { regularMarketPrice?: number } }> };
   };
 
-  try {
-    const symbol = `${normalized}USDT`;
-    const res = await fetch(`https://api.binance.com/api/v3/ticker/price?symbol=${symbol}`, {
-      signal: AbortSignal.timeout(8000),
-    });
-    if (res.ok) {
-      const data = (await res.json()) as { price?: string };
-      if (data?.price) {
-        const parsed = parseFloat(data.price);
-        if (!isNaN(parsed) && parsed > 0) {
-          return {
-            ticker: normalized,
-            priceUsd: parsed,
-            timestamp: Date.now(),
-            source: 'BINANCE_SPOT',
-          };
-        }
-      }
-    }
-  } catch {
-    // Graceful fallback to deterministic equity reference value on timeout, rate limit, or network block
+  const price =
+    typeof data.price === 'number'
+      ? data.price
+      : typeof data.price === 'string'
+        ? parseFloat(data.price)
+        : data.chart?.result?.[0]?.meta?.regularMarketPrice;
+
+  if (typeof price !== 'number' || !Number.isFinite(price) || price <= 0) {
+    throw new Error(`Invalid reference equity price payload for ${normalized}`);
   }
 
   return {
     ticker: normalized,
-    priceUsd: FALLBACK_PRICES[normalized] ?? 100.0,
+    priceUsd: price,
     timestamp: Date.now(),
-    source: 'BINANCE_SPOT',
+    source: 'BINANCE_ORACLE',
   };
 }
+
+/** Backwards-compatible alias for fetchReferenceEquityQuote (fail-closed). */
+export const fetchBinanceEquityQuote = fetchReferenceEquityQuote;
 
 /**
  * Serializes a single FillArgs struct into Soroban ScVal map

@@ -47,16 +47,19 @@ describe('620 Protocol Hygiene & Integrity Test Suite', () => {
       expect(tradePanelSrc).not.toMatch(/0x[a-f0-9]{64}.*mock/i);
     });
 
-    it('[H1-003] TradePanel imports live soroban-testnet endpoint', () => {
-      expect(tradePanelSrc).toContain('soroban-testnet.stellar.org');
+    it('[H1-003] TradePanel imports live STELLAR_TESTNET RPC config', () => {
+      expect(tradePanelSrc).toContain('STELLAR_TESTNET');
     });
 
-    it('[H1-004] TradePanel queries getLatestLedger from live testnet RPC', () => {
-      expect(tradePanelSrc).toContain('getLatestLedger');
+    it('[H1-004] TradePanel prepares, signs, and polls real Soroban transactions (never fakes getLatestLedger)', () => {
+      expect(tradePanelSrc).toContain('prepareTransaction');
+      expect(tradePanelSrc).toContain('pollTransaction');
+      expect(tradePanelSrc).not.toContain('getLatestLedger');
     });
 
-    it('[H1-005] orders.ts dynamically queries Soroban testnet RPC for accounts', () => {
-      expect(ordersSrc).toContain('soroban-testnet.stellar.org');
+    it('[H1-005] orders.ts dynamically queries Soroban testnet RPC via simulateTransaction', () => {
+      expect(ordersSrc).toContain('STELLAR_TESTNET');
+      expect(ordersSrc).toContain('simulateTransaction');
     });
 
     it('[H1-006] orders.ts does not return static simulated mock ledger sequence', () => {
@@ -129,7 +132,7 @@ describe('620 Protocol Hygiene & Integrity Test Suite', () => {
       STELLAR_MAINNET.usdcContractId,
       STELLAR_MAINNET.parallaxBookContractId,
       STELLAR_MAINNET.wrapperRegistryContractId,
-    ];
+    ].filter((id) => id.length > 0);
 
     for (let i = 1; i <= 100; i++) {
       const contractId = validContracts[i % validContracts.length]!;

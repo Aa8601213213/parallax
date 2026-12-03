@@ -195,8 +195,8 @@ describe('Tier 3: Cross-Feature Combinations', () => {
   });
 
   it('[T3-11] Open standing order TTL is extended in persistent storage while awaiting keeper fill (F3 + F9)', () => {
-    const bookRs = readFileSync('contracts/soroban/src/book.rs', 'utf8');
-    expect(bookRs).toContain('env.storage().persistent().extend_ttl(&key, 100_000, 200_000)');
+    const bookRs = readFileSync('contracts/soroban/crates/book/src/lib.rs', 'utf8');
+    expect(bookRs).toContain('extend_ttl(&key, PERSISTENT_TTL_THRESHOLD, PERSISTENT_TTL_EXTEND_TO)');
   });
 
   it('[T3-12] Order cancellation by owner immediately prevents subsequent keeper fill execution (F3 + F9 + F12)', () => {
@@ -247,7 +247,7 @@ describe('Tier 3: Cross-Feature Combinations', () => {
   });
 
   it('[T3-19] Contract admin transfer preserves existing wrapper registrations and custom units (F3 + F10)', () => {
-    const bookRs = readFileSync('contracts/soroban/src/book.rs', 'utf8');
+    const bookRs = readFileSync('contracts/soroban/crates/book/src/lib.rs', 'utf8');
     expect(bookRs).toContain('pub fn set_admin(env: Env, new_admin: Address)');
   });
 

@@ -1,0 +1,13 @@
+[package]
+name = "parallax-types"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Shared Soroban types, typed errors, and SEP-40 Oracle client interface for Parallax"
+
+[lib]
+crate-type = ["lib"]
+
+[dependencies]
+soroban-sdk = { workspace = true }

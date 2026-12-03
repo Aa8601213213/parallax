@@ -1,0 +1,26 @@
+name: Bug Report
+description: Report a contract invariant failure, RPC/wallet bug, or security defect
+title: "[Bug]: "
+labels: ["bug", "drips-wave"]
+body:
+  - type: textarea
+    id: repro
+    attributes:
+      label: Reproduction Steps
+      description: Exact command, transaction hash, or test case that reproduces the issue.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected vs Actual Behavior
+    validations:
+      required: true
+  - type: textarea
+    id: env
+    attributes:
+      label: Network & Environment
+      value: |
+        - Network: Stellar Testnet / Mainnet
+        - Contract ID / Tx Hash:
+        - Wallet / SDK version:

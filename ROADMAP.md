@@ -35,8 +35,8 @@ This roadmap outlines the milestones, technical deliverables, and acceptance cri
 - [x] **Stellar Ecosystem Standards (SEPs):**
   - Integrated SEP-1 (`stellar.toml`), SEP-10 (WebAuth challenge-response), SEP-24 (interactive deposit/withdrawal), and SEP-38 (Anchor RFQ quotes).
   - Verified 17/17 tests in `@parallax/registry`.
-- [x] **Binance-to-Stellar Stock Pegging:**
-  - Built `StellarStockPegEngine` calculating real-time reference peg divergence against Binance prices.
+- [x] **SEP-40 Oracle & Reference Equity Pegging:**
+  - Wired `WrapperRegistry::shares_per_token()` to resolve live **SEP-40 Oracle (Reflector)** feeds with staleness & positivity checks, and switched off-chain reference fetching to fail-closed equity feeds (no hardcoded fallbacks).
 
 ---
 
@@ -67,10 +67,10 @@ This roadmap outlines the milestones, technical deliverables, and acceptance cri
 
 ---
 
-### Wave 13: Binance Stock Pegging Oracle & Cross-Venue Arbitrage (Month 4)
-- [ ] **Automated Peg Keeper:**
-  - Live daemon continuously monitoring Binance CEX spot prices vs. Soroswap and Phoenix AMM equity token pools.
-  - Automatic invocation of `set_custom_unit` when divergence exceeds 50 basis points.
+### Wave 13: SEP-40 Reflector Oracle Automation & Cross-Venue Arbitrage (Month 4)
+- [ ] **Automated Oracle & Keeper Mesh:**
+  - Live daemon monitoring Reflector SEP-40 / institutional equity feeds vs. Soroswap and Phoenix AMM equity token pools.
+  - Multi-sig governed `set_custom_unit` updates for corporate actions (splits/dividends) when on-chain issuer feeds lag.
 - [ ] **Institutional Trading Terminal:**
   - High-frequency order book visualizer with live depth charts, tick-by-tick Soroban event streaming, and historical slippage analytics.
 

@@ -1,0 +1,4 @@
+# Windows GNU host builds hit the 65,535 PE DLL export cap when linking cdylib + soroban-sdk/testutils.
+# Restricting host DLL symbol re-exports fixes `cargo test` on Windows without affecting wasm32v1-none builds.
+[target.x86_64-pc-windows-gnu]
+rustflags = ["-C", "link-arg=-Wl,--exclude-all-symbols"]

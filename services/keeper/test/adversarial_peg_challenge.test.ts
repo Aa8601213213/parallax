@@ -66,32 +66,16 @@ describe('Adversarial Challenge: Binance Spot Peg Divergence Engine & Telemetry'
       expect(fetchSpy).not.toHaveBeenCalled();
     });
 
-    it('falls back to deterministic fallback prices on network rejection for volatile equities', async () => {
+    it('fails closed on network rejection instead of fabricating hardcoded prices', async () => {
       const fetchSpy = vi.fn().mockRejectedValue(new Error('Network offline or DNS error'));
       globalThis.fetch = fetchSpy as unknown as typeof fetch;
 
-      const nvda = await fetchBinanceEquityQuote('NVDA');
-      expect(nvda.ticker).toBe('NVDA');
-      expect(nvda.priceUsd).toBe(145.0);
-      expect(nvda.source).toBe('BINANCE_SPOT');
-
-      const aapl = await fetchBinanceEquityQuote('AAPL');
-      expect(aapl.ticker).toBe('AAPL');
-      expect(aapl.priceUsd).toBe(220.0);
-      expect(aapl.source).toBe('BINANCE_SPOT');
-
-      const tsla = await fetchBinanceEquityQuote('TSLA');
-      expect(tsla.ticker).toBe('TSLA');
-      expect(tsla.priceUsd).toBe(310.0);
-      expect(tsla.source).toBe('BINANCE_SPOT');
-
-      const unknown = await fetchBinanceEquityQuote('UNKNOWN_TICKER');
-      expect(unknown.ticker).toBe('UNKNOWN_TICKER');
-      expect(unknown.priceUsd).toBe(100.0);
-      expect(unknown.source).toBe('BINANCE_SPOT');
+      await expect(fetchBinanceEquityQuote('NVDA')).rejects.toThrow(/Network offline/);
+      await expect(fetchBinanceEquityQuote('AAPL')).rejects.toThrow(/Network offline/);
+      await expect(fetchBinanceEquityQuote('TSLA')).rejects.toThrow(/Network offline/);
     });
 
-    it('handles non-200 HTTP responses (e.g. Binance 400 symbol not found) gracefully', async () => {
+    it('fails closed on non-200 HTTP responses', async () => {
       const fetchSpy = vi.fn().mockResolvedValue({
         ok: false,
         status: 400,
@@ -99,11 +83,10 @@ describe('Adversarial Challenge: Binance Spot Peg Divergence Engine & Telemetry'
       });
       globalThis.fetch = fetchSpy as unknown as typeof fetch;
 
-      const nvda = await fetchBinanceEquityQuote('NVDA');
-      expect(nvda.priceUsd).toBe(145.0);
+      await expect(fetchBinanceEquityQuote('NVDA')).rejects.toThrow(/HTTP 400/);
     });
 
-    it('handles malformed / NaN JSON payloads gracefully', async () => {
+    it('fails closed on malformed / NaN JSON payloads', async () => {
       const fetchSpy = vi.fn().mockResolvedValue({
         ok: true,
         status: 200,
@@ -111,8 +94,7 @@ describe('Adversarial Challenge: Binance Spot Peg Divergence Engine & Telemetry'
       });
       globalThis.fetch = fetchSpy as unknown as typeof fetch;
 
-      const nvda = await fetchBinanceEquityQuote('NVDA');
-      expect(nvda.priceUsd).toBe(145.0);
+      await expect(fetchBinanceEquityQuote('NVDA')).rejects.toThrow(/Invalid reference equity price/);
     });
   });
 

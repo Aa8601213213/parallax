@@ -138,34 +138,26 @@ export class SepClient {
     if (params.sellAmount) u.searchParams.set('sell_amount', params.sellAmount);
     if (params.buyAmount) u.searchParams.set('buy_amount', params.buyAmount);
 
-    try {
-      const res = await fetch(u.toString());
-      if (res.ok) {
-        const json = await res.json() as Record<string, unknown>;
-        return {
-          totalPrice: String(json.total_price ?? '1.0'),
-          price: String(json.price ?? '1.0'),
-          fee: {
-            total: String((json.fee as Record<string, unknown>)?.total ?? '0'),
-            asset: String((json.fee as Record<string, unknown>)?.asset ?? params.sellAsset),
-          },
-        };
-      }
-    } catch {
-      // Fallback deterministic simulation
+    const res = await fetch(u.toString());
+    if (!res.ok) {
+      throw new Error(`SEP-38 /price failed with HTTP ${res.status}`);
     }
-
-    // Deterministic calculation for offline/local resilience
-    const unitPrice = '145.20';
+    const json = (await res.json()) as Record<string, unknown>;
+    if (json.total_price == null || json.price == null) {
+      throw new Error('SEP-38 /price response missing required price fields');
+    }
     return {
-      totalPrice: unitPrice,
-      price: unitPrice,
-      fee: { total: '0.10', asset: params.sellAsset },
+      totalPrice: String(json.total_price),
+      price: String(json.price),
+      fee: {
+        total: String((json.fee as Record<string, unknown>)?.total ?? '0'),
+        asset: String((json.fee as Record<string, unknown>)?.asset ?? params.sellAsset),
+      },
     };
   }
 
   /**
-   * SEP-38: Request a firm binding RFQ quote from an Anchor
+   * SEP-38: Request a firm binding RFQ quote from an Anchor (fail-closed; never fabricates quotes)
    */
   async requestSep38FirmQuote(params: {
     quoteServer: string;
@@ -174,18 +166,37 @@ export class SepClient {
     buyAsset: string;
     sellAmount: string;
   }): Promise<Sep38Quote> {
-    const expires = new Date(Date.now() + 60_000).toISOString();
-    const mockId = `sep38-quote-${Date.now()}`;
+    const res = await fetch(`${params.quoteServer}/quote`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${params.authToken}`,
+      },
+      body: JSON.stringify({
+        sell_asset: params.sellAsset,
+        buy_asset: params.buyAsset,
+        sell_amount: params.sellAmount,
+      }),
+    });
+
+    if (!res.ok) {
+      throw new Error(`SEP-38 /quote failed with HTTP ${res.status}`);
+    }
+
+    const json = (await res.json()) as Record<string, unknown>;
     return {
-      id: mockId,
-      expiresAt: expires,
-      totalPrice: '145.20',
-      price: '145.00',
-      sellAsset: params.sellAsset,
-      sellAmount: params.sellAmount,
-      buyAsset: params.buyAsset,
-      buyAmount: (parseFloat(params.sellAmount) / 145.20).toFixed(6),
-      fee: { total: '0.20', asset: params.sellAsset },
+      id: String(json.id),
+      expiresAt: String(json.expires_at),
+      totalPrice: String(json.total_price),
+      price: String(json.price),
+      sellAsset: String(json.sell_asset ?? params.sellAsset),
+      sellAmount: String(json.sell_amount ?? params.sellAmount),
+      buyAsset: String(json.buy_asset ?? params.buyAsset),
+      buyAmount: String(json.buy_amount),
+      fee: {
+        total: String((json.fee as Record<string, unknown>)?.total ?? '0'),
+        asset: String((json.fee as Record<string, unknown>)?.asset ?? params.sellAsset),
+      },
     };
   }
 

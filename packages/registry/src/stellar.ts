@@ -1,5 +1,7 @@
 /**
  * Stellar Network & Soroban Configuration for Parallax
+ * Testnet contract IDs are verified live on Stellar Testnet (see `.deployments/testnet.json`).
+ * Mainnet contract IDs remain empty until Soroban Audit Bank sign-off (see `.deployments/mainnet.json`).
  */
 
 export interface StellarNetworkConfig {
@@ -17,18 +19,21 @@ export const STELLAR_TESTNET: StellarNetworkConfig = {
   horizonUrl: 'https://horizon-testnet.stellar.org',
   // Official Circle Native USDC SAC on Stellar Testnet
   usdcContractId: 'CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA',
-  parallaxBookContractId: 'CBM3NZ46TSRLH4W7TF2OWA2GVK4XJYZRVGLTXODUBVVPQEN6SX5M432W',
-  wrapperRegistryContractId: 'CAKOH4URENBVDAXAFSIPVSDDRFJTEHKMA77BRCH6B7WMOIOVF5ES2LFU',
+  // Live deployed ParallaxBook (soroban-sdk v27, wasm32v1-none)
+  parallaxBookContractId: 'CD2VJB7WPCYY43NLHHX2KYUQEACSBIVVMR7A4KCZDTP4AQBN23FCB4NY',
+  // Live deployed WrapperRegistry (soroban-sdk v27, wasm32v1-none)
+  wrapperRegistryContractId: 'CAJGBRHYD2BPRPOK7RNV6KHCO74NJDPJ5LQ73U4YJLJ6PYBIUNVH5O5F',
 };
 
 export const STELLAR_MAINNET: StellarNetworkConfig = {
   networkPassphrase: 'Public Global Stellar Network ; September 2015',
-  rpcUrl: 'https://soroban-rpc.mainnet.stellar.org',
+  rpcUrl: 'https://mainnet.sorobanrpc.com',
   horizonUrl: 'https://horizon.stellar.org',
   // Official Circle Native USDC SAC on Stellar Mainnet
   usdcContractId: 'CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75',
-  parallaxBookContractId: 'CDGM3CCBBH3J2XINJ7HX47YQFNDW5E6OCSLBVZARW6CXOLA7SC4CBTSO',
-  wrapperRegistryContractId: 'CBXG3YI5AF5VXZJTHKOOI4JIK4MI4N3D5DKYH5LPUMZWEBRXSJ6TVHWS',
+  // Intentionally empty pending Soroban Audit Bank review
+  parallaxBookContractId: '',
+  wrapperRegistryContractId: '',
 };
 
 export interface StellarWrapperRecord {
@@ -40,37 +45,29 @@ export interface StellarWrapperRecord {
   active: boolean;
 }
 
-/** Initial Stellar RWA & Tokenized Equity Catalog */
+/** Verified Stellar Testnet Demo Equity SAC Wrappers (deployed in .deployments/testnet.json) */
 export const STELLAR_WRAPPERS: StellarWrapperRecord[] = [
   {
-    ticker: 'BENJI',
-    symbol: 'FOBXX',
-    tokenAddress: 'CDMWXGFCNMAH2YADWNH2RW5EYK2F72YBFA2U4JKN6QCSUQ34GCQP7MQE',
-    issuerName: 'Franklin Templeton',
-    decimals: 7,
-    active: true,
-  },
-  {
     ticker: 'NVDA',
-    symbol: 'bNVDA',
-    tokenAddress: 'CBG4XKLKV4TPIBCVR5HM4HZG3CSNJPQ3EEYNAXRYJKAXKKP2PYCDOTNG',
-    issuerName: 'Backed Finance',
+    symbol: 'pNVDA',
+    tokenAddress: 'CAOZ7W4UWQABE4ODOEJXTHLAJABBQCFN5QWTHYCBN6YV7HEKAQNXUEQ4',
+    issuerName: 'Parallax Testnet Demo SAC',
     decimals: 7,
     active: true,
   },
   {
     ticker: 'AAPL',
-    symbol: 'bAAPL',
-    tokenAddress: 'CDYYFXXT4RNVQHIFR3FVUSFSWPFPAUYEI7GVBQHGDVJKVMFL3YLLQHTE',
-    issuerName: 'Backed Finance',
+    symbol: 'pAAPL',
+    tokenAddress: 'CD7J2P4S6PL6ARDWJBPZQZDMNQWOOKIP5UHKW3RPU2YGOE2FTRDYBATZ',
+    issuerName: 'Parallax Testnet Demo SAC',
     decimals: 7,
     active: true,
   },
   {
     ticker: 'TSLA',
-    symbol: 'bTSLA',
-    tokenAddress: 'CDBPE4Q4RSBQWXYPFAECE5AANQ3BOARNALARQ7CXDS2OYROATR2WLJNO',
-    issuerName: 'Backed Finance',
+    symbol: 'pTSLA',
+    tokenAddress: 'CBRULU2SD2XEQNXMUV47L373U6XNUW2T7SS2OHNS2AQV4GLBZEI37EJC',
+    issuerName: 'Parallax Testnet Demo SAC',
     decimals: 7,
     active: true,
   },
@@ -93,9 +90,8 @@ export function isStellarEquity(ticker: string): boolean {
 
 export function getStellarIssuerEnum(issuerName: string): number {
   if (issuerName.includes('Backed')) return 0; // BStocks
-  if (issuerName.includes('Ondo')) return 1;   // Ondo
+  if (issuerName.includes('Ondo')) return 1; // Ondo
   if (issuerName.includes('XStocks')) return 2; // XStocks
   if (issuerName.includes('Franklin')) return 3; // Benji
   return 4; // Custom
 }
-

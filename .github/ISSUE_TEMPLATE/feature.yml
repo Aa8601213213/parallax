@@ -1,0 +1,40 @@
+name: Feature / Protocol Enhancement (Medium 150 / High 200 pts)
+description: Propose or track a scoped Soroban contract, SDK, keeper, or UI feature
+title: "[Feat]: "
+labels: ["enhancement", "drips-wave"]
+body:
+  - type: dropdown
+    id: complexity
+    attributes:
+      label: Complexity Tier (Drips Wave)
+      options:
+        - "Trivial (100 pts)"
+        - "Medium (150 pts)"
+        - "High (200 pts)"
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem & Stellar Alignment
+      description: What Stellar/RWA gap does this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: spec
+    attributes:
+      label: Technical Specification & Target Files
+      description: Exact contract entry points, storage/TTL keys, SEP/CAP standards, or SDK exports.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance Criteria
+      value: |
+        - [ ] Compiles cleanly for `wasm32v1-none` (<= 128 KB) if contract changes included
+        - [ ] Exact `env.auths()` and event/TTL assertions added for contract methods
+        - [ ] `cargo scout-audit` / TypeScript typecheck clean
+        - [ ] Reproducible verification command included in PR description
+    validations:
+      required: true

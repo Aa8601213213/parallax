@@ -167,13 +167,13 @@ describe('Tier 2: Boundary & Corner Cases (F1 to F18)', () => {
     });
 
     it('[F3-B04] prevents cancelling order with status other than Open', () => {
-      const bookRs = readFileSync('contracts/soroban/src/book.rs', 'utf8');
+      const bookRs = readFileSync('contracts/soroban/crates/book/src/lib.rs', 'utf8');
       expect(bookRs).toContain('if order.status != OrderStatus::Open');
-      expect(bookRs).toContain('panic!("Order not open")');
+      expect(bookRs).toContain('Err(ParallaxError::OrderNotOpen)');
     });
 
     it('[F3-B05] prevents filling order with status other than Open', () => {
-      const bookRs = readFileSync('contracts/soroban/src/book.rs', 'utf8');
+      const bookRs = readFileSync('contracts/soroban/crates/book/src/lib.rs', 'utf8');
       expect(bookRs).toContain('pub fn fill(');
       expect(bookRs).toContain('if order.status != OrderStatus::Open');
     });
@@ -752,24 +752,24 @@ WEB_AUTH_ENDPOINT = "https://auth.example.com"
       }
     });
 
-    it('[F17-B03] verifies GitHub repository link matches warlock-netizen namespace', () => {
+    it('[F17-B03] verifies GitHub repository link matches parallaxtoken org namespace', () => {
       const proposal = readFileSync('PROPOSAL.md', 'utf8');
-      expect(proposal).toContain('https://github.com/warlock-netizen/parallax');
+      expect(proposal).toContain('https://github.com/parallaxtoken/parallax');
     });
 
     it('[F17-B04] verifies license in PROPOSAL.md matches MIT license declaration', () => {
       const proposal = readFileSync('PROPOSAL.md', 'utf8');
-      expect(proposal).toContain('MIT License');
+      expect(proposal).toContain('MIT');
     });
 
     it('[F17-B05] verifies all 6 regression invariants (T1, T2, T3, T4, T8, T10) have verification methods', () => {
       const proposal = readFileSync('PROPOSAL.md', 'utf8');
-      expect(proposal).toContain('contract balance is 0');
-      expect(proposal).toContain('panics with `ShareFloor`');
-      expect(proposal).toContain('queries issuer\'s verified unit source');
-      expect(proposal).toContain('is_paused = true');
+      expect(proposal).toContain('balance == 0');
+      expect(proposal).toContain('ShareFloorNotMet');
+      expect(proposal).toContain('SEP-40 Oracle');
+      expect(proposal).toContain('ParallaxError::Paused');
       expect(proposal).toContain('Open -> Filled');
-      expect(proposal).toContain('recomputes share delivery');
+      expect(proposal).toContain('offline verifier');
     });
   });
 

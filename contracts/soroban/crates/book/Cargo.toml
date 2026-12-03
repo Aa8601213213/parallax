@@ -1,0 +1,19 @@
+[package]
+name = "parallax-book"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "ParallaxBook: non-custodial share-equivalence standing limit order book on Stellar"
+
+[lib]
+crate-type = ["lib", "cdylib"]
+
+[dependencies]
+soroban-sdk = { workspace = true }
+parallax-types = { workspace = true }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }
+parallax-registry = { workspace = true }
+proptest = "1.5"

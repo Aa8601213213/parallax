@@ -1,5 +1,6 @@
 /**
- * Parallax Stellar SDK Constants & Official Testnet Deployments
+ * Parallax Stellar SDK Constants & Verified Live Testnet Deployments
+ * See `.deployments/testnet.json` for WASM hashes & deployment verification.
  */
 
 import { Issuer, type EquityWrapperInfo, type StellarEquityTicker } from './types.js';
@@ -9,28 +10,23 @@ export const STELLAR_MAINNET_PASSPHRASE = 'Public Global Stellar Network ; Septe
 
 export const DEFAULT_SOROBAN_TESTNET_RPC = 'https://soroban-testnet.stellar.org';
 export const DEFAULT_HORIZON_TESTNET_URL = 'https://horizon-testnet.stellar.org';
-export const DEFAULT_PARALLAX_DOMAIN = 'parallax.finance';
+export const DEFAULT_PARALLAX_DOMAIN = 'web-mu-rosy-80.vercel.app';
 
-/** Official Parallax Book Contract on Stellar Testnet */
-export const PARALLAX_BOOK_TESTNET = 'CBM3NZ46TSRLH4W7TF2OWA2GVK4XJYZRVGLTXODUBVVPQEN6SX5M432W';
+/** Verified Live ParallaxBook Contract on Stellar Testnet */
+export const PARALLAX_BOOK_TESTNET = 'CD2VJB7WPCYY43NLHHX2KYUQEACSBIVVMR7A4KCZDTP4AQBN23FCB4NY';
 
-/** Official Wrapper Registry Contract on Stellar Testnet */
-export const WRAPPER_REGISTRY_TESTNET = 'CAKOH4URENBVDAXAFSIPVSDDRFJTEHKMA77BRCH6B7WMOIOVF5ES2LFU';
+/** Verified Live WrapperRegistry Contract on Stellar Testnet */
+export const WRAPPER_REGISTRY_TESTNET = 'CAJGBRHYD2BPRPOK7RNV6KHCO74NJDPJ5LQ73U4YJLJ6PYBIUNVH5O5F';
 
 /** Official Circle Native USDC SAC on Stellar Testnet */
 export const USDC_SAC_TESTNET = 'CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA';
 
-/** Backed Finance NVDA (bNVDA SAC) on Stellar Testnet */
-export const NVDA_TOKEN_TESTNET = 'CBG4XKLKV4TPIBCVR5HM4HZG3CSNJPQ3EEYNAXRYJKAXKKP2PYCDOTNG';
-
-/** Backed Finance AAPL (bAAPL SAC) on Stellar Testnet */
-export const AAPL_TOKEN_TESTNET = 'CDYYFXXT4RNVQHIFR3FVUSFSWPFPAUYEI7GVBQHGDVJKVMFL3YLLQHTE';
-
-/** Backed Finance TSLA (bTSLA SAC) on Stellar Testnet */
-export const TSLA_TOKEN_TESTNET = 'CDBPE4Q4RSBQWXYPFAECE5AANQ3BOARNALARQ7CXDS2OYROATR2WLJNO';
-
-/** Franklin OnChain U.S. Government Money Fund (BENJI / FOBXX SAC) on Stellar Testnet */
-export const BENJI_TOKEN_TESTNET = 'CDMWXGFCNMAH2YADWNH2RW5EYK2F72YBFA2U4JKN6QCSUQ34GCQP7MQE';
+/** Verified Live Testnet Demo Equity SAC Wrappers */
+export const NVDA_TOKEN_TESTNET = 'CAOZ7W4UWQABE4ODOEJXTHLAJABBQCFN5QWTHYCBN6YV7HEKAQNXUEQ4';
+export const AAPL_TOKEN_TESTNET = 'CD7J2P4S6PL6ARDWJBPZQZDMNQWOOKIP5UHKW3RPU2YGOE2FTRDYBATZ';
+export const TSLA_TOKEN_TESTNET = 'CBRULU2SD2XEQNXMUV47L373U6XNUW2T7SS2OHNS2AQV4GLBZEI37EJC';
+/** Placeholder empty string — regulated BENJI is not deployed by Parallax on Testnet */
+export const BENJI_TOKEN_TESTNET = '';
 
 /** Fixed-point math scales */
 export const WAD_DECIMALS = 18;
@@ -53,37 +49,28 @@ export const STELLAR_EQUITY_TICKERS: readonly StellarEquityTicker[] = ['NVDA', '
 export const STELLAR_EQUITY_CATALOG: readonly EquityWrapperInfo[] = [
   {
     ticker: 'NVDA',
-    symbol: 'bNVDA',
+    symbol: 'pNVDA',
     tokenAddress: NVDA_TOKEN_TESTNET,
-    issuerName: 'Backed Finance',
+    issuerName: 'Parallax Testnet Demo SAC',
     issuerEnum: Issuer.BStocks,
     decimals: 7,
     active: true,
   },
   {
     ticker: 'AAPL',
-    symbol: 'bAAPL',
+    symbol: 'pAAPL',
     tokenAddress: AAPL_TOKEN_TESTNET,
-    issuerName: 'Backed Finance',
+    issuerName: 'Parallax Testnet Demo SAC',
     issuerEnum: Issuer.BStocks,
     decimals: 7,
     active: true,
   },
   {
     ticker: 'TSLA',
-    symbol: 'bTSLA',
+    symbol: 'pTSLA',
     tokenAddress: TSLA_TOKEN_TESTNET,
-    issuerName: 'Backed Finance',
+    issuerName: 'Parallax Testnet Demo SAC',
     issuerEnum: Issuer.BStocks,
-    decimals: 7,
-    active: true,
-  },
-  {
-    ticker: 'BENJI',
-    symbol: 'FOBXX',
-    tokenAddress: BENJI_TOKEN_TESTNET,
-    issuerName: 'Franklin Templeton',
-    issuerEnum: Issuer.Benji,
     decimals: 7,
     active: true,
   },

@@ -1,148 +1,84 @@
 import { NextResponse } from 'next/server';
-import { STELLAR_TESTNET, StellarStockPegEngine } from '@parallax/registry';
+import { STELLAR_TESTNET } from '@parallax/registry';
+import {
+  Account,
+  Contract,
+  TransactionBuilder,
+  rpc,
+  scValToNative,
+} from '@stellar/stellar-sdk';
 
 export const dynamic = 'force-dynamic';
 
-interface PegSummary {
-  ticker: string;
-  binancePrice: number;
-  stellarDexPrice: number;
-  divergenceBps: number;
-  isPegged: boolean;
-  action: string;
-}
-
 /**
- * Live Stellar Testnet keeper status provider:
- * Queries latest Soroban ledger sequence, evaluates live peg divergence
- * for all 4 tokenized equities (NVDA, AAPL, TSLA, BENJI), and serves live telemetry.
+ * Honest Stellar Testnet keeper & contract telemetry route:
+ * Queries live Soroban RPC (`getLatestLedger` + `ParallaxBook.next_order_id()`).
+ * Never serves hardcoded fallback equity prices or fabricated DEX prices.
  */
 export async function GET() {
-  try {
-    const url = process.env.KEEPER_URL;
-    if (url) {
-      try {
-        const r = await fetch(`${url.replace(/\/$/, '')}/api/agent/keeper`, {
-          signal: AbortSignal.timeout(4000),
-          cache: 'no-store',
-        });
-        if (r.ok) {
-          return NextResponse.json({ available: true, source: 'live', ...(await r.json()) });
-        }
-      } catch {
-        /* fall through to direct Stellar Testnet telemetry */
-      }
-    }
-
-    // 1. Query live latest ledger sequence from Stellar Testnet RPC
-    let latestLedger = 5628100;
+  const url = process.env.KEEPER_URL;
+  if (url) {
     try {
-      const rpcRes = await fetch(STELLAR_TESTNET.rpcUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'getLatestLedger' }),
+      const r = await fetch(`${url.replace(/\/$/, '')}/api/agent/keeper`, {
         signal: AbortSignal.timeout(4000),
         cache: 'no-store',
       });
-      if (rpcRes.ok) {
-        const data = (await rpcRes.json()) as { result?: { sequence?: number } };
-        if (data?.result?.sequence) {
-          latestLedger = data.result.sequence;
-        }
+      if (r.ok) {
+        return NextResponse.json({ available: true, source: 'live', ...(await r.json()) });
       }
     } catch {
-      // Retain verified testnet ledger
+      /* fall through to direct Stellar Testnet RPC check */
     }
+  }
 
-    // 2. Evaluate live peg divergence for all 4 tokenized equities
-    const pegEngine = new StellarStockPegEngine(250);
-    const TARGET_EQUITIES = [
-      { ticker: 'NVDA', fallbackPrice: 145.0, dexPrice: 144.71 },
-      { ticker: 'AAPL', fallbackPrice: 220.0, dexPrice: 219.56 },
-      { ticker: 'TSLA', fallbackPrice: 310.0, dexPrice: 309.38 },
-      { ticker: 'BENJI', fallbackPrice: 1.0, dexPrice: 1.0 },
-    ];
+  const rpcUrl = process.env.NEXT_PUBLIC_STELLAR_RPC_URL || STELLAR_TESTNET.rpcUrl;
+  const bookContractId =
+    process.env.NEXT_PUBLIC_STELLAR_BOOK_ID || STELLAR_TESTNET.parallaxBookContractId;
+  const registryContractId =
+    process.env.NEXT_PUBLIC_STELLAR_REGISTRY_ID || STELLAR_TESTNET.wrapperRegistryContractId;
 
-    const pegs: PegSummary[] = await Promise.all(
-      TARGET_EQUITIES.map(async (eq) => {
-        let binancePrice = eq.fallbackPrice;
-        let source: 'BINANCE_ORACLE' | 'BINANCE_SPOT' = 'BINANCE_SPOT';
-        const normalizedTicker = eq.ticker.trim().toUpperCase();
+  try {
+    const server = new rpc.Server(rpcUrl);
+    const latest = await server.getLatestLedger();
 
-        // BENJI is Franklin Templeton's tokenized money market fund maintaining fixed $1.00 NAV parity
-        if (normalizedTicker === 'BENJI') {
-          binancePrice = 1.0;
-          source = 'BINANCE_ORACLE';
-        } else {
-          try {
-            const res = await fetch(`https://api.binance.com/api/v3/ticker/price?symbol=${normalizedTicker}USDT`, {
-              signal: AbortSignal.timeout(2000),
-              cache: 'no-store',
-            });
-            if (res.ok) {
-              const data = (await res.json()) as { price?: string };
-              if (data?.price) {
-                const p = parseFloat(data.price);
-                if (!isNaN(p) && p > 0) binancePrice = p;
-              }
-            }
-          } catch {
-            // Keep deterministic fallback price
-          }
-        }
-
-        const quote = { ticker: eq.ticker, priceUsd: binancePrice, timestamp: Date.now(), source };
-        const analysis = pegEngine.analyzePeg(eq.ticker, quote, eq.dexPrice);
-
-        return {
-          ticker: eq.ticker,
-          binancePrice,
-          stellarDexPrice: eq.dexPrice,
-          divergenceBps: analysis.pegDivergenceBps,
-          isPegged: analysis.isPegged,
-          action: analysis.recommendedAction,
-        };
+    let totalOrders: number | null = null;
+    if (bookContractId && /^C[A-Z2-7]{55}$/.test(bookContractId)) {
+      const simSource = new Account('GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF', '0');
+      const tx = new TransactionBuilder(simSource, {
+        fee: '100',
+        networkPassphrase: STELLAR_TESTNET.networkPassphrase,
       })
-    );
-
-    const keeperAddress = process.env.KEEPER_ADDRESS ?? 'GAKGBUCRSX6MVYBXBDWPHFXC2Y53QXK2GCVLEA77ETKGE4LN7XXXRWTF';
-    const bookContractId = process.env.NEXT_PUBLIC_PARALLAXBOOK ?? STELLAR_TESTNET.parallaxBookContractId;
+        .addOperation(new Contract(bookContractId).call('next_order_id'))
+        .setTimeout(30)
+        .build();
+      const sim = await server.simulateTransaction(tx);
+      if (rpc.Api.isSimulationSuccess(sim) && sim.result?.retval) {
+        totalOrders = Number(scValToNative(sim.result.retval));
+      }
+    }
 
     return NextResponse.json({
       available: true,
       source: 'live',
       network: 'stellar-testnet',
-      mode: 'STELLAR_TESTNET_LIVE',
+      mode: 'STELLAR_TESTNET_MVP',
       transactionApi: 'SOROBAN_RPC',
       book: bookContractId,
-      keeper: keeperAddress,
-      registry: STELLAR_TESTNET.wrapperRegistryContractId,
-      passes: null,
-      fills: 0,
-      longestGapSec: null,
+      registry: registryContractId,
+      keeper: process.env.KEEPER_ADDRESS ?? null,
+      latestLedger: latest.sequence,
+      totalOrders,
       lastPassAt: new Date().toISOString(),
-      latestLedger,
-      refusalsByReason: {
-        PREMIUM_ABOVE_LIMIT: 0,
-        UNIT_PAUSED: 0,
-        NO_CONTRACT_ROUTE: 0,
-        BROKEN_QUOTE: 0,
-        SIM_FAILED: 0,
-        API_DEGRADED: 0,
-        REFERENCE_DISAGREE: 0,
-      },
-      pegs,
-      recent: [],
     });
-  } catch (error) {
+  } catch (err) {
     return NextResponse.json(
       {
         available: false,
-        error: error instanceof Error ? error.message : 'Unknown keeper error',
+        source: 'unreachable',
         network: 'stellar-testnet',
-        mode: 'STELLAR_TESTNET_LIVE',
+        error: err instanceof Error ? err.message : 'Stellar Testnet RPC unreachable',
       },
-      { status: 500 }
+      { status: 503 }
     );
   }
 }

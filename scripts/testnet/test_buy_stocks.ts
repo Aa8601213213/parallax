@@ -89,7 +89,7 @@ export async function testBuyAllStocks() {
   const pegEngine = new StellarStockPegEngine(250);
   const keeper = new StellarKeeperEngine({
     network: STELLAR_TESTNET,
-    keeperSecretKey: 'SBHYTZBNY7NNPTZUUHOOB56L7HXM25EFUYXATKJU2ZCEWILQ2MNBADOB',
+    keeperSecretKey: (process.env.STELLAR_KEEPER_SECRET || ''),
     maxSlippageBps: 50,
   });
   let passedStocks = 0;

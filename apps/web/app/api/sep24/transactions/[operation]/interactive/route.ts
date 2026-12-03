@@ -2,45 +2,35 @@ import { NextResponse } from 'next/server';
 
 export const dynamic = 'force-dynamic';
 
+const CORS_HEADERS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+};
+
 export async function GET(
-  req: Request,
+  _req: Request,
   { params }: { params: Promise<{ operation: string }> }
 ) {
   const { operation } = await params;
-  const { searchParams } = new URL(req.url);
-  const assetCode = searchParams.get('asset_code') ?? 'USDC';
-  const account = searchParams.get('account') ?? '';
-
   if (!['deposit', 'withdraw'].includes(operation.toLowerCase())) {
     return NextResponse.json(
       { error: 'Invalid operation: must be deposit or withdraw' },
-      { status: 400, headers: { 'Access-Control-Allow-Origin': '*' } }
+      { status: 400, headers: CORS_HEADERS }
     );
   }
 
-  const txId = `sep24_${operation}_${Date.now()}`;
   return NextResponse.json(
     {
-      type: 'interactive_customer_info_needed',
-      url: `http://localhost:3000/onboard/sep24?transaction_id=${txId}&asset_code=${assetCode}&account=${account}`,
-      id: txId,
+      error: `SEP-24 interactive ${operation} is not enabled in this non-custodial Testnet MVP.`,
+      detail:
+        'Parallax is a non-custodial on-chain order book and does not operate a hosted fiat ramp. Connect a licensed Stellar SEP-24 Anchor for deposit/withdrawal flows.',
+      status: 'unimplemented_anchor_rail',
     },
-    {
-      headers: {
-        'Access-Control-Allow-Origin': '*',
-        'Access-Control-Allow-Methods': 'GET, OPTIONS',
-      },
-    }
+    { status: 501, headers: CORS_HEADERS }
   );
 }
 
 export async function OPTIONS() {
-  return new Response(null, {
-    status: 204,
-    headers: {
-      'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Methods': 'GET, OPTIONS',
-    },
-  });
+  return new Response(null, { status: 204, headers: CORS_HEADERS });
 }
-

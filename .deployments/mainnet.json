@@ -1,0 +1,17 @@
+{
+  "network": "mainnet",
+  "networkPassphrase": "Public Global Stellar Network ; September 2015",
+  "rpcUrl": "https://mainnet.sorobanrpc.com",
+  "status": "not_deployed_pending_audit",
+  "contracts": {
+    "parallaxBook": {
+      "contractId": "",
+      "wasmHash": ""
+    },
+    "wrapperRegistry": {
+      "contractId": "",
+      "wasmHash": ""
+    },
+    "usdcSac": "CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75"
+  }
+}

@@ -143,16 +143,15 @@ describe('Tier 4: Real-World Application Scenarios', () => {
     expect(evalResult.divergenceBps).toBeGreaterThan(500);
   });
 
-  it('Scenario 5: Multi-asset portfolio diversification: $10,000 allocation across 4 equities', () => {
+  it('Scenario 5: Multi-asset portfolio diversification: $9,000 allocation across 3 live Testnet SAC equities', () => {
     const allocations = [
       { ticker: 'NVDA', amountUsdc: 4000n * STROOP, limitShares: 27n * WAD },
       { ticker: 'AAPL', amountUsdc: 3000n * STROOP, limitShares: 13n * WAD },
       { ticker: 'TSLA', amountUsdc: 2000n * STROOP, limitShares: 8n * WAD },
-      { ticker: 'BENJI', amountUsdc: 1000n * STROOP, limitShares: 1000n * WAD },
     ];
 
     const totalUsdc = allocations.reduce((acc, curr) => acc + curr.amountUsdc, 0n);
-    expect(totalUsdc).toBe(10000n * STROOP);
+    expect(totalUsdc).toBe(9000n * STROOP);
 
     for (const alloc of allocations) {
       const wrapper = STELLAR_WRAPPERS.find((w) => w.ticker === alloc.ticker);
@@ -161,16 +160,13 @@ describe('Tier 4: Real-World Application Scenarios', () => {
     }
   });
 
-  it('Scenario 6: Corporate treasury management: BENJI yield harvest and $1.00 stable NAV parity', () => {
-    const benji = STELLAR_WRAPPERS.find((w) => w.ticker === 'BENJI')!;
-    expect(benji.symbol).toBe('FOBXX');
-    expect(benji.issuerName).toBe('Franklin Templeton');
-
+  it('Scenario 6: Regulated RWA compliance policy: BENJI requires SEC-registered issuer allowlisting', () => {
     const profile = ParallaxComplianceEngine.getIssuerComplianceProfile('Benji');
     expect(profile.regulatoryFramework).toContain('SEC-Registered');
+    expect(profile.requiresIssuerKyc).toBe(true);
 
-    // BENJI orders enforce 1:1 USD parity
-    const depositAmount = 50000n * STROOP; // $50,000
+    // 1:1 USD parity math check for money-market NAV share units
+    const depositAmount = 50000n * STROOP;
     const shares = SorobanArithmeticOracle.normalizedCalculateShares(depositAmount, WAD);
     expect(shares).toBe(50000n * WAD);
   });

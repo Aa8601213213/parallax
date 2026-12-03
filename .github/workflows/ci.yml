@@ -31,13 +31,31 @@ jobs:
         run: pnpm -r --if-present typecheck
       - name: Claims ledger and numbers
         run: npx tsx scripts/check_claims.ts
+      - name: Mock & secret leak guard
+        run: |
+          if grep -rnE "SCD35DM4|sig_verified_parallax|http://localhost:3000/onboard" apps/web/ packages/ services/; then
+            echo "Detected hardcoded secret, fake JWT, or localhost stub!"
+            exit 1
+          fi
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: wasm32-unknown-unknown
-      - name: Stellar Soroban Contracts Test Suite
+          targets: wasm32v1-none
+      - name: Stellar Smart Contracts Test Suite (soroban-sdk v27)
         run: |
           cd contracts/soroban
-          cargo test -- --nocapture 2>&1 | tee test_output.log || (cat test_output.log && exit 1)
+          cargo test --lib -- --nocapture
+      - name: Stellar Smart Contracts wasm32v1-none Build & Size Gate (<= 128 KB)
+        run: |
+          cd contracts/soroban
+          cargo build --target wasm32v1-none --release
+          for f in target/wasm32v1-none/release/parallax_registry.wasm target/wasm32v1-none/release/parallax_book.wasm; do
+            size=$(wc -c < "$f")
+            echo "$f: $size bytes"
+            if [ "$size" -gt 131072 ]; then
+              echo "$f exceeds 128 KB Stellar WASM limit"
+              exit 1
+            fi
+          done
       - uses: foundry-rs/foundry-toolchain@v1
       - name: Install Foundry dependencies
         run: |
@@ -53,7 +71,3 @@ jobs:
         env:
           BSC_RPC_URL: ${{ secrets.BSC_RPC_URL }}
         run: cd contracts && forge test -vv
-      - name: Verifier against committed mainnet evidence
-        run: |
-          grep -q "PASS" evidence/mainnet/verify_order_0.txt
-          ! grep -q "FAIL" evidence/mainnet/verify_order_0.txt

@@ -1,20 +1,22 @@
-[package]
-name = "parallax-contracts"
-version = "0.1.0"
+[workspace]
+resolver = "2"
+members = [
+    "crates/types",
+    "crates/registry",
+    "crates/book",
+]
+
+[workspace.package]
+version = "0.2.0"
 edition = "2021"
-description = "Parallax: Share-equivalence standing orders for tokenized stocks on Stellar (Soroban)"
 license = "MIT"
 homepage = "https://web-mu-rosy-80.vercel.app"
-repository = "https://github.com/parallax-protocol/parallax"
+repository = "https://github.com/parallaxtoken/parallax"
 
-[lib]
-crate-type = ["cdylib", "rlib"]
-
-[dependencies]
-soroban-sdk = "20.0.0"
-
-[dev-dependencies]
-soroban-sdk = { version = "20.0.0", features = ["testutils"] }
+[workspace.dependencies]
+soroban-sdk = "27"
+parallax-types = { path = "crates/types" }
+parallax-registry = { path = "crates/registry" }
 
 [profile.release]
 opt-level = "z"

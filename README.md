@@ -3,12 +3,13 @@
 </p>
 
 <p align="center">
-  <a href="STELLAR.md"><img alt="Stellar Soroban" src="https://img.shields.io/badge/Stellar-Soroban%20Rust%20Contracts-7D00FF?style=for-the-badge&logo=stellar"></a>
-  <a href="https://github.com/parallax-protocol/parallax"><img alt="license" src="https://img.shields.io/badge/license-MIT-16130E?style=for-the-badge"></a>
-  <img alt="tests" src="https://img.shields.io/badge/tests-passing-00B07A?style=for-the-badge">
+  <a href="STELLAR.md"><img alt="Stellar Smart Contracts" src="https://img.shields.io/badge/Stellar-Smart%20Contracts%20v27-7D00FF?style=for-the-badge&logo=stellar"></a>
+  <a href="https://github.com/parallaxtoken/parallax"><img alt="license" src="https://img.shields.io/badge/license-MIT-16130E?style=for-the-badge"></a>
   <img alt="custody" src="https://img.shields.io/badge/custody-non--custodial-00B07A?style=for-the-badge">
-  <img alt="network" src="https://img.shields.io/badge/network-Stellar%20Testnet%20%2F%20Mainnet-00D2FF?style=for-the-badge">
+  <img alt="network" src="https://img.shields.io/badge/Stellar-Testnet%20MVP-00D2FF?style=for-the-badge">
 </p>
+
+> **Network Status:** Parallax on Stellar is an honest **Testnet MVP** (`soroban-sdk` v27, `wasm32v1-none`). Verified Testnet contract IDs live in [`.deployments/testnet.json`](.deployments/testnet.json); Mainnet deployment is intentionally pending Soroban Audit Bank review (`.deployments/mainnet.json` is empty).
 
 <p align="center">
   <b>The real price of a tokenized stock, net of the wrapper.</b><br />

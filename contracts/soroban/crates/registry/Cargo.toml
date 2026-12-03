@@ -1,0 +1,17 @@
+[package]
+name = "parallax-registry"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Parallax WrapperRegistry: active RWA wrappers, allowlisted routers, and live SEP-40 share multipliers"
+
+[lib]
+crate-type = ["lib", "cdylib"]
+
+[dependencies]
+soroban-sdk = { workspace = true }
+parallax-types = { workspace = true }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }
