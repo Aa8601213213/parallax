@@ -13,6 +13,9 @@ export interface StellarNetworkConfig {
   wrapperRegistryContractId: string;
   parallaxRouterContractId?: string;
   parallaxOracleContractId?: string;
+  parallaxCctpEntryContractId?: string;
+  mockCctpMessengerContractId?: string;
+  nativeXlmContractId?: string;
 }
 
 export const STELLAR_TESTNET: StellarNetworkConfig = {
@@ -21,11 +24,14 @@ export const STELLAR_TESTNET: StellarNetworkConfig = {
   horizonUrl: 'https://horizon-testnet.stellar.org',
   // Mintable Parallax Testnet Settlement pUSDC SAC (live in .deployments/testnet.json)
   usdcContractId: 'CBA7KQWJZP4RDSWH72X7W7DOYF7Q22KIZFCCMICCFX4K3BIDVOAG24Q5',
-  // Live deployed 4-contract stack (soroban-sdk v27, wasm32v1-none)
+  // Live deployed Soroban stack (soroban-sdk v27, wasm32v1-none)
   parallaxBookContractId: 'CBQBFMUKKWW5P6Y37NKRM77PSGZGAGXQKUE2LWKVJ34MUFGYY2OPES4G',
   wrapperRegistryContractId: 'CCMRGJKG2OCHEK47CIWYDEMJIEXGFGZR3MSHCC3JFQSJ3AM55II5ZIZ4',
   parallaxRouterContractId: 'CBWWSPN2I662A5MB2RKZ55I7YCATWQJXDWFYATLF2SK3N5WAVA6DNZP5',
   parallaxOracleContractId: 'CBTJKZKIOEJUV2ELX7L3NB6D3W2KT7OPLBRGT2ZIC3TORNJFPMF54L42',
+  parallaxCctpEntryContractId: 'CAKKM3V7OS7X5I76GNWHUCU4243KBCZ3G6CKGXEV34MZCIBYUJCBLT37',
+  mockCctpMessengerContractId: 'CBNVUPC44B2JWP3MUSC2VIGRLT2WA6EM4L657HCTXISVFIQ33XMURETI',
+  nativeXlmContractId: 'CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC',
 };
 
 export const STELLAR_MAINNET: StellarNetworkConfig = {
@@ -39,6 +45,7 @@ export const STELLAR_MAINNET: StellarNetworkConfig = {
   wrapperRegistryContractId: '',
   parallaxRouterContractId: '',
   parallaxOracleContractId: '',
+  parallaxCctpEntryContractId: '',
 };
 
 export interface StellarWrapperRecord {

@@ -1,0 +1,62 @@
+{
+  "verifiedAt": "2026-12-04T02:05:27.951Z",
+  "network": "stellar-testnet",
+  "contracts": {
+    "parallaxCctpEntry": {
+      "contractId": "CAKKM3V7OS7X5I76GNWHUCU4243KBCZ3G6CKGXEV34MZCIBYUJCBLT37",
+      "wasmHash": "7f303a1d965c2c54cd6d3ca7fd1f2eae1c89f7b4b8e7d7d86dbda929476164f0"
+    },
+    "mockCctpMessenger": {
+      "contractId": "CBNVUPC44B2JWP3MUSC2VIGRLT2WA6EM4L657HCTXISVFIQ33XMURETI",
+      "wasmHash": "a49ce882005b522063e2973047ebbfb6a7dd177b8f69330c63e197da38398750"
+    },
+    "parallaxRouter": {
+      "contractId": "CBWWSPN2I662A5MB2RKZ55I7YCATWQJXDWFYATLF2SK3N5WAVA6DNZP5",
+      "wasmHash": "76b7cdfaa998395b3bc5f0549a30e13050083966d0b9b152373e1f34e1a6f324"
+    },
+    "nativeXlmSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+    "usdcSac": "CBA7KQWJZP4RDSWH72X7W7DOYF7Q22KIZFCCMICCFX4K3BIDVOAG24Q5"
+  },
+  "admin": "GAUE4N72VRMLJQ6Q2UVM3WO3NG7RUUIJQP66BHGTERQG2M6W2OZAYANK",
+  "buyer": "GDRDVM5UVXUY4YFUHE66RAQNTUHEEG2F5DWV2Z2MKPZASFKBTS2RGO3X",
+  "zeroPrincipalCustodyInvariant": {
+    "entryUsdcBalanceStroops": "13250000",
+    "accruedFeesStroops": "13250000",
+    "principalHeldByContract": "0",
+    "cctpBurnsExecuted": 3
+  },
+  "flows": [
+    {
+      "name": "Pay XLM -> Buy NVDA on Base (1-Hop Direct CCTP V2)",
+      "payAsset": "XLM",
+      "xlmSwapped": "400.0000000",
+      "usdcFromSwap": "100.0000000",
+      "destination": "Base (CCTP Domain 6)",
+      "routeMode": "DirectBase",
+      "ticker": "NVDA",
+      "minSharesWad": "650000000000000000",
+      "transferId": "3851e61bc2561da56bac89a2a9c0ee308c59a018a5574527a22747d64b296128"
+    },
+    {
+      "name": "Pay USDC -> Buy AAPL on BSC via Base Intent (2-Hop)",
+      "payAsset": "pUSDC",
+      "amountUsdc": "250.0000000",
+      "destination": "BSC via Base (CCTP Domain 6 -> BSC ParallaxBook)",
+      "routeMode": "BaseToBscIntent",
+      "ticker": "AAPL",
+      "minSharesWad": "1050000000000000000",
+      "transferId": "0c1b81a45199b5877a90a2b4666f6a5cd994fa34669dcfac611d544ce2f6ab0b"
+    },
+    {
+      "name": "Pay USDC -> Buy TSLA on Solana xStocks (1-Hop Direct CCTP V2)",
+      "payAsset": "pUSDC",
+      "amountUsdc": "260.0000000",
+      "destination": "Solana (CCTP Domain 5)",
+      "routeMode": "DirectSolana",
+      "ticker": "TSLA",
+      "minSharesWad": "1000000000000000000",
+      "transferId": "f48a3ba1a8a32cfa6cbad241e6252b063e9b4197e10bbd1d213db3bd3f928162"
+    }
+  ],
+  "buyerXlmBefore": "9599.9170345"
+}

@@ -1315,6 +1315,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "parallax-cctp-entry"
+version = "0.2.0"
+dependencies = [
+ "parallax-mock-cctp",
+ "parallax-router",
+ "parallax-types",
+ "soroban-sdk",
+]
+
+[[package]]
+name = "parallax-mock-cctp"
+version = "0.2.0"
+dependencies = [
+ "parallax-types",
+ "soroban-sdk",
+]
+
+[[package]]
 name = "parallax-oracle"
 version = "0.2.0"
 dependencies = [

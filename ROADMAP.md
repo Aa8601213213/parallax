@@ -1,27 +1,27 @@
-# Parallax Protocol: Engineering Roadmap (Waves 10–14)
+# Parallax Protocol: Cross-Chain & Native Stellar Stocks Roadmap
 
-This roadmap outlines the milestones, technical deliverables, and acceptance criteria for **Parallax Protocol** on the Stellar Network, aligned with the **Stellar Community Fund (SCF)** and the **Drips Wave** milestone schedule.
+This roadmap outlines the **3-Phase evolution** of **Parallax Protocol** from **cross-chain Circle CCTP V2 stock buying from Stellar** (live on Testnet today) to **native & pegged tokenized stocks held directly inside Stellar wallets**, aligned with the **Stellar Community Fund (SCF)** and **Drips Wave** schedules.
+
+## Strategic 3-Phase Evolution
+
+| Phase | Name | What Ships | How Stocks Are Held |
+|---|---|---|---|
+| **Phase 1 (Testnet Verified → Mainnet v1)** | **Cross-Chain Stock Buying from Stellar (Xebra-Style Circle CCTP V2 Rail)** | Soroban `ParallaxCctpEntry` (`XLM -> USDC` + zero-custody Circle CCTP V2 `deposit_for_burn_with_hook` with 10-stroop normalization) → Base `ParallaxCctpReceiver` + `ParallaxBook`, Solana xStocks, and 2-hop BSC `ParallaxBook` (`0xa440...A13e`), live `/app/bridge` UI (Freighter + zero-extension Instant Testnet Wallet), and permissionless `/app/claim` recovery. | Real tokenized stocks delivered directly to the user's destination wallet (Base / Solana / BSC), with `min_shares` real-share floor enforced on-chain. |
+| **Phase 2 (Mainnet v2)** | **Multi-Chain Best-Share Aggregator + Sell-Back Return Rail** | Side-by-side real-share quoting across Base, Solana, and BSC + **Reverse Return Rail** (sell stocks on Base/Solana → Circle CCTP V2 burn back into **Stellar USDC** in the user's Stellar wallet). | Full round-trip: `Stellar XLM/USDC -> Real Tokenized Stock -> Stellar USDC`. |
+| **Phase 3 (Future — Native & Pegged Stellar Stocks)** | **Pegged Receipt Stocks & Compliance-Bridged Native RWAs on Stellar** | **(3A) Vault-Backed Pegged Form (`pNVDA` / `pAAPL` on Stellar):** Regulated/multisig custody vault holds exact underlying stocks bought through `ParallaxBook`, publishes cryptographic Proof-of-Reserve + live `shares_per_token` to `ParallaxOracle` (SEP-40), and mints 1:1 redeemable pegged SACs on Stellar.<br>**(3B) Compliance-Preserving Native RWA Bridge:** Partner with regulated issuers (Backed, Ondo, Franklin, Centrifuge) via Axelar ITS / LayerZero OFT + SEP-57 / ERC-3643 so stocks live **natively on Stellar** inside our already-deployed Soroban `ParallaxBook` + `WrapperRegistry` while preserving `AUTH_REQUIRED`, freeze, and clawback controls. | Users hold **pegged or native tokenized stocks directly inside their Stellar wallet**, tradeable natively on Soroban `ParallaxBook` with zero cross-chain hops. |
 
 ```
-       WAVE 10 (CURRENT)                    WAVE 11                              WAVE 12
- ┌───────────────────────────┐       ┌───────────────────────────┐        ┌───────────────────────────┐
- │ • Soroban Core WASM Suite │       │ • SEP-24 Anchor Gateways  │        │ • Stellar Mainnet Launch  │
- │ • WAD/Stroop Math Scaling │  ──>  │ • Multi-Venue Liquidity   │  ──>   │ • External Security Audit │
- │ • Invariant Regression CI │       │ • Offline Verifier Engine │        │ • Multi-Sig Governance    │
- └───────────────────────────┘       └───────────────────────────┘        └───────────────────────────┘
-                                                   │
-                                                   ▼
-                                     ┌───────────────────────────┐
-                                     │ • Binance Stock Pegging   │
-                                     │ • Soroban AMM Arbitrage   │
-                                     │ • DAO Protocol Timelock   │
-                                     └───────────────────────────┘
-                                           WAVES 13–14
+        PHASE 1 (LIVE TESTNET -> MAINNET v1)         PHASE 2 (MAINNET v2)             PHASE 3 (NATIVE & PEGGED STELLAR)
+  ┌──────────────────────────────────────────┐   ┌───────────────────────────┐   ┌──────────────────────────────────────────┐
+  │ • Stellar XLM/USDC -> CCTP V2 Entry      │   │ • Best-Share Multi-Chain  │   │ • 1:1 Vault-Backed Pegged Stellar SACs   │
+  │ • Base / Solana / BSC ParallaxBook Fill  │──>│   Aggregator (Base/Sol/   │──>│   (SEP-40 Proof-of-Reserve Multiplier)   │
+  │ • Zero-Custody Burn + /app/claim Safety  │   │   BSC) + Sell-Back Rail   │   │ • Native Compliance-Bridged Stellar RWAs │
+  └──────────────────────────────────────────┘   └───────────────────────────┘   └──────────────────────────────────────────┘
 ```
 
 ---
 
-## Milestone Breakdown
+## Detailed Engineering Milestones (Waves 10–14)
 
 ### Wave 10: Soroban Core Orderbook & Multiplier Registry (Status: Complete & Verified)
 - [x] **Native Soroban Contracts (`contracts/soroban/`):**

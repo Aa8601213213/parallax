@@ -201,6 +201,66 @@ impl ParallaxRouter {
         Ok(amount_out)
     }
 
+    /// Swap an input asset (such as native XLM SAC) into USDC at the configured `TokenPriceUsdc` rate.
+    /// Allows users starting with XLM to convert directly into USDC before calling `ParallaxCctpEntry`.
+    pub fn swap_asset_to_usdc(
+        env: Env,
+        user: Address,
+        asset_in: Address,
+        amount_in: i128,
+        min_usdc_out: i128,
+    ) -> Result<i128, ParallaxError> {
+        user.require_auth();
+        Self::extend_instance(&env);
+        if amount_in <= 0 || min_usdc_out < 0 {
+            return Err(ParallaxError::InvalidParams);
+        }
+
+        let usdc_addr: Address = env
+            .storage()
+            .instance()
+            .get(&RouterDataKey::Usdc)
+            .expect("usdc missing");
+        if asset_in == usdc_addr {
+            return Err(ParallaxError::InvalidParams);
+        }
+
+        let price_usdc: i128 = env
+            .storage()
+            .persistent()
+            .get(&RouterDataKey::TokenPriceUsdc(asset_in.clone()))
+            .ok_or(ParallaxError::UnknownWrapper)?;
+        if price_usdc <= 0 {
+            return Err(ParallaxError::InvalidParams);
+        }
+
+        let in_client = token::Client::new(&env, &asset_in);
+        let in_scale = pow10_i128(in_client.decimals())?;
+        let usdc_out = amount_in
+            .checked_mul(price_usdc)
+            .ok_or(ParallaxError::MathOverflow)?
+            .checked_div(in_scale)
+            .ok_or(ParallaxError::MathOverflow)?;
+
+        if usdc_out < min_usdc_out || usdc_out <= 0 {
+            return Err(ParallaxError::SellFloorNotMet);
+        }
+
+        let me = env.current_contract_address();
+        in_client.transfer(&user, &me, &amount_in);
+        token::Client::new(&env, &usdc_addr).transfer(&me, &user, &usdc_out);
+
+        RouteExecuted {
+            token_out: usdc_addr,
+            recipient: user,
+            amount_in,
+            amount_out: usdc_out,
+        }
+        .publish(&env);
+
+        Ok(usdc_out)
+    }
+
     /// Admin-only inventory withdrawal for Testnet liquidity rebalancing.
     pub fn withdraw(env: Env, token_addr: Address, to: Address, amount: i128) -> Result<(), ParallaxError> {
         Self::require_admin(&env);

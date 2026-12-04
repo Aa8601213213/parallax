@@ -48,7 +48,7 @@ jobs:
         run: |
           cd contracts/soroban
           cargo build --target wasm32v1-none --release
-          for f in target/wasm32v1-none/release/parallax_oracle.wasm target/wasm32v1-none/release/parallax_registry.wasm target/wasm32v1-none/release/parallax_router.wasm target/wasm32v1-none/release/parallax_book.wasm; do
+          for f in target/wasm32v1-none/release/parallax_oracle.wasm target/wasm32v1-none/release/parallax_registry.wasm target/wasm32v1-none/release/parallax_router.wasm target/wasm32v1-none/release/parallax_book.wasm target/wasm32v1-none/release/parallax_cctp_entry.wasm target/wasm32v1-none/release/parallax_mock_cctp.wasm; do
             size=$(wc -c < "$f")
             echo "$f: $size bytes"
             if [ "$size" -gt 131072 ]; then
@@ -64,8 +64,11 @@ jobs:
           mkdir -p lib
           git clone --depth 1 https://github.com/foundry-rs/forge-std.git lib/forge-std
           git clone --depth 1 --branch v5.1.0 https://github.com/OpenZeppelin/openzeppelin-contracts.git lib/openzeppelin-contracts
-      - name: Contracts build
-        run: cd contracts && forge build
+      - name: Contracts build & CCTP Receiver unit tests
+        run: |
+          cd contracts
+          forge build
+          forge test --match-contract ParallaxCctpReceiverTest -vv
       - name: Fork break suite
         if: env.HAS_RPC == 'true'
         env:

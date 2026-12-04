@@ -183,3 +183,21 @@ Manifest committed in [testnet.json](file:///C:/Users/User/.gemini/antigravity/s
 | **Thin Mainnet Equity AMM Liquidity** | High slippage causes standing orders to sit unfilled. | Compose directly with Soroswap / Phoenix aggregators (`#9`) and allow multi-wrapper `wrapper_mask` routing so keepers select the deepest venue. |
 | **Oracle Feed Downtime or Stale Price** | Stale multipliers risk mispricing fills during splits. | Strict `max_age` staleness check (`OraclePriceStale`) + `price > 0` guard + multi-sig `set_custom_unit` fallback. |
 | **Contract Storage Archival** | Standing orders could expire from ledger state before fill. | Proactive `extend_ttl(100_000, 200_000)` on every contract write + keeper TTL renewal monitoring. |
+
+---
+
+## 11. Cross-Chain CCTP V2 Stock Buying & Phase-3 Pegged Stellar Stocks
+
+Because deep tokenized equity liquidity currently concentrates on **Base**, **Solana (`xStocks`)**, and **BNB Chain (`BSC`)** rather than natively on Stellar Mainnet, Parallax adopts a **Xebra-inspired zero-custody Circle CCTP V2 architecture** as its Mainnet go-to-market wedge while preserving **share-denominated (`min_shares`) execution** end-to-end:
+
+1. **Soroban `ParallaxCctpEntry` (`contracts/soroban/crates/cctp-entry`):**
+   - Matches Circle's live Stellar Mainnet `TokenMessengerMinter` interface (`CAE2G5Z77UP7GYPYGFOWFGW7C7J6I4YP2AFGSADRKQY62SYUFLPNFTXL`) and `FORWARD_HOOK` (`"cctp-forward"`).
+   - Accepts **XLM** (via `ParallaxRouter::swap_asset_to_usdc`) or **USDC**, rounds net burn to 10-stroop canonical boundaries (`residual = 0`), uses `caller = req.user` so the contract **never custodies user principal**, and emits `CrossChainStockInitiated` carrying `ticker`, `min_shares_wad`, `destination_domain`, and `route_mode`.
+2. **Destination Receivers & Recovery:**
+   - **Base (1-hop CCTP Domain 6):** `ParallaxCctpReceiver.sol` escrows minted native USDC per `transferId`, reads live `IWrapperRegistry.sharesPerToken()`, enforces `realShares >= minSharesWad`, delivers stocks straight to the user, or allows permissionless `claimRefund(transferId)`.
+   - **Solana (1-hop CCTP Domain 5):** Routes via Circle Forwarding Service into xStocks (`NVDAx`, `AAPLx`, `TSLAx`, `MSFTx`).
+   - **BSC (2-hop CCTP → Base → Intent Solver):** Settles on Parallax's live BSC Mainnet `ParallaxBook` (`0xa440a217B64c01659A1c911b795371C3C2e1A13e`, 75 wrappers).
+   - **Permissionless Recovery (`/app/claim`):** Users inspect any Stellar burn hash and recover 100% of native USDC if Circle Forwarding stalls or a share floor is not met.
+3. **Phase-3 Roadmap — Native & Pegged Stocks on Stellar:**
+   - **Vault-Backed Pegged SACs:** Regulated/multisig vault holds exact underlying stocks purchased via `ParallaxBook`, publishes cryptographic Proof-of-Reserve + live `shares_per_token` to `ParallaxOracle` (SEP-40), and mints 1:1 redeemable pegged Stellar stock tokens.
+   - **Compliance-Preserving Native Bridging:** Partner with RWA issuers (Backed, Ondo, Franklin, Centrifuge) via Axelar ITS / LayerZero OFT + SEP-57 / ERC-3643 to bring native stocks with issuer controls directly into Soroban `ParallaxBook`.

@@ -6,6 +6,8 @@ members = [
     "crates/router",
     "crates/registry",
     "crates/book",
+    "crates/cctp-entry",
+    "crates/mock-cctp",
 ]
 
 [workspace.package]
