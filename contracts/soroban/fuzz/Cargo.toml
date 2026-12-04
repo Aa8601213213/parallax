@@ -1,0 +1,29 @@
+[package]
+name = "parallax-soroban-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2021"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+arbitrary = { version = "~1.3.0", features = ["derive"] }
+libfuzzer-sys = "0.4"
+soroban-sdk = { version = "27", features = ["testutils"] }
+parallax-types = { path = "../crates/types" }
+parallax-oracle = { path = "../crates/oracle" }
+parallax-registry = { path = "../crates/registry" }
+parallax-book = { path = "../crates/book" }
+
+# Keep fuzzers in an independent Cargo workspace so wasm32v1-none contract builds
+# and cargo scout-audit do not attempt to compile libfuzzer-sys for WASM.
+[workspace]
+members = ["."]
+
+[[bin]]
+name = "fuzz_book_invariants"
+path = "fuzz_targets/fuzz_book_invariants.rs"
+test = false
+doc = false
+bench = false
